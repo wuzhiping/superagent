@@ -2,7 +2,7 @@
   "name": "dsh-superagent",
   "author": "DeepSeek Harness Team <team@dsh.dev>",
   "license": "MIT",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "自主进化 / SuperAgent: a proactive DSH bundle for Kaneo boards, Gitea repositories and ntfy topics — it evaluates requests under a Policy, turns authorized ones into Tickets, executes each in its own DSH Session and replies in the original conversation.",
   "type": "module",
@@ -61,7 +61,7 @@
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.1-alpha.2 <0.4.0-0"
+    "dsh": ">=0.2.1-alpha.2 <0.5.0-0"
   },
   "packageManager": "pnpm@11.7.0",
   "dependencies": {

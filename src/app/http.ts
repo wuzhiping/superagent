@@ -422,7 +422,12 @@ export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
   // serves every other route, and a test host need not provide them.
   const maintenance: CleanHost = {
     tickets: () => runtime.store.tickets.list(),
-    workspaces: async () => ctx.workspaceRegistry.list().map(workspace => ({ id: String(workspace.id), path: workspace.path })),
+    workspaces: async () => ctx.workspaceRegistry.list().map(workspace => ({
+      id: String(workspace.id),
+      // DSH 0.4 moved Workspace.path into the workspace's default environment.
+      path: (ctx.workspaceRegistry as unknown as { environments: { mainDirectory(id: string): string } })
+        .environments.mainDirectory((workspace as unknown as { defaultEnvironmentId: string }).defaultEnvironmentId),
+    })),
     sessions: async () => (await ctx.sessionPersistence.list()).flatMap(snapshot => snapshot.header.cwd
       ? [{ id: String(snapshot.header.id), cwd: snapshot.header.cwd,
         ...typeof snapshot.sizeBytes === 'number' ? { bytes: snapshot.sizeBytes } : {} }] : []),

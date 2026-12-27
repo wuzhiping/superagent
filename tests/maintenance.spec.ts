@@ -216,7 +216,7 @@ it('forwards forceSessions through the route so an idle Session can be cleaned',
   let handler: Handler = async () => {}
   const ctx = {
     webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: Handler }) => { handler = route.handler; return () => {} } },
-    workspaceRegistry: { list: () => [], delete: async () => false },
+    workspaceRegistry: { list: () => [], environments: { mainDirectory: () => '' }, delete: async () => false },
     sessionPersistence: { list: async () => [{ header: { id: 'worker-t2', cwd: workspace },
       location: { kind: 'jsonl', path: artifact } }] },
     agents: { get: () => ({ status: 'idle' }) },
@@ -254,7 +254,11 @@ it('serves the audit and the cleanup through the management routes with the work
   let handler: Handler = async () => {}
   const ctx = {
     webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: Handler }) => { handler = route.handler; return () => {} } },
-    workspaceRegistry: { list: () => [{ id: 'ws1', path: workspacePath }], delete: async (id: string) => { deleted.push(id); return true } },
+    workspaceRegistry: {
+      list: () => [{ id: 'ws1', defaultEnvironmentId: 'env1' }],
+      environments: { mainDirectory: () => workspacePath },
+      delete: async (id: string) => { deleted.push(id); return true },
+    },
     sessionPersistence: { list: async () => [{ header: { id: 'worker-t1', cwd: workspace } }] },
   }
   const runtime = {
