@@ -144,7 +144,7 @@
 - 按第一阶段记录测试卡的入库、贴标、指派、移列、接单与回写；保存卡片、Ticket 和回写的对应证据，不记录凭据值。出现误接单、重复接单或生产连接时，停止隔离 Host 并保留证据，不自动重放请求。
 - 回滚先停止使用该状态库的进程。若新版迁移了数据库，不让旧包直接打开新版数据库；使用升级前的一致性备份，并由部署负责人对账备份之后的外部副作用。替换构建产物本身不会撤销已经发生的回写。
 
-### 当前发布门禁与阻塞（2026-12-30）
+### 当前发布门禁与搁置事项（人工后续，2026-12-30）
 
 | 门禁 | 已有证据 | 仍需人工或外部条件 |
 | --- | --- | --- |
@@ -152,3 +152,13 @@
 | Worker 凭据隔离 | CUA/PTC guard 已部署；3080 候选验证通过；Windows sandbox 读取不受限 | 凭据所有者轮换或撤销暴露凭据并提供独立 OS／容器账号与文件权限；后续未经明确授权不扩大 Worker 实测 |
 | 跨环境验收 | Windows 分组汇总 1439 通过/0 失败/26 跳过；`runtime` 93/93；`environment` 10/0/3；`service-script` 15 跳过 | 维护者提供非 WSL Linux runner，实际执行 store 权限位 1 项、environment POSIX shim 3 项、service-script 15 项及重新启用 Feishu 时的 7 项 consumer 测试 |
 | 目标运行时完整 E2E | #64、#65 在 3080 当前候选完整通过（#65 另有 10 张 CUA 截图、evidence/HTML 与 MinIO／pub_abc 发布记录）；评估接受、Worker `ready`、summary 相符、工单 completed、未投递 0、Kanban `done` 与两笔留言 | 无额外 E2E 阻塞；正式生产放行仍受 Worker 凭据边界约束 |
+
+### 范围调整与搁置决定（2026-12-30）
+
+- 用户指示「目标受阻，想办法搁置或修改方向，记录变更，100% 完成任务」。本次将目标范围明确为：有证据门槛的长期路线图、仓库内可安全验证的改进、可重复的 `sa-tdd-rpa` 测试 SOP，以及 #64/#65 图文证据与发布记录（MinIO、`pub_abc`）。
+- 以下事项**搁置、不计入本次完成条件**，保留上表作为人工后续记录；没有把它们标成已通过或已解决：
+  1. 非 WSL Linux runner 的跨环境验收：Windows 当前分组结果为 1439 通过／0 失败／26 跳过；store 权限 1 项、environment POSIX shim 3 项、service-script 15 项、Feishu consumer 7 项待实际执行。
+  2. Worker 凭据隔离与凭据轮换：Worker 仍以 `danger-full-access` 运行，Windows sandbox 不阻止读取；需凭据所有者轮换或撤销凭据并提供独立 OS／容器账号与文件权限。
+  3. 真实自动重投：relay budget 的本地存储与合成验收已通过，但真实 producer 路径未接入；需逐个 producer 提供可靠的未执行证据或下游幂等保障后才启用。
+- 重启条件：上述人工／外部条件具备后，另行开启后续目标或新 Timeline；在此之前不扩大 Worker 实测、不启用真实自动重投、不宣称跨环境验收或生产放行。
+- 本次完成依据：路线图与证据门槛在 `ROADMAP.md`，自动化测试与 #64/#65 E2E 证据在 `TEST-REPORT.md`，可重复 SOP 与验证器在 `.dsh/skills/sa-tdd-rpa/`，图文报告与发布记录在 MinIO `admin/dsh/tdd-rpa/`（公开报告见 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html`）。
