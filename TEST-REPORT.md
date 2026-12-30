@@ -79,6 +79,7 @@ CUA 在目前開啟的 Chrome（`127.0.0.1:3080`）執行以下唯讀業務流�
 - 06:14:02Z Kanban 卡更新 `ready → in-progress`，06:14:04Z 送達並於 06:14:06Z 讀取；CUA 詳情的「已送達的輸入 · 1」顯示這筆更新、送達狀態「已送達」。
 - 06:15:26Z Worker report 為 `ready`、summary `SuperAgent CUA E2E OK`；工單 `ended/completed`、未投遞 0。CUA「已結束」清單與詳情都顯示 #64「已完成」，詳情包含「工單已結束」與已送達輸入。Kanban 卡隨後為 `done`；`GET /comment/...` 讀到兩筆留言（06:13:10Z 接受階段與 06:15:35Z 完成後），都含 `SuperAgent CUA E2E OK` 與 `dsh-superagent` 標記。
 - 最終 CUA 總覽：主 Session 空閒、待處理工單 0、到達 6／已評估 5／接單或續做 3、執行中 0/1、排隊 0、在飛職責 0、異常 0（1 個項目憲章過期）；Host Pid 121048、problems 0。本次只建立並執行這一張 #64 測試卡；工作樹無新增變更（`git status` 只有既有的未追蹤 `VIEW.html`）。Worker 權限與真實重投設定未變更；本次未做 Worker 全量工具日誌審計，Worker 憑據隔離仍是人工邊界。
+- 可重跑的 CUA／RPA SOP 已整理為 skill `sa-tdd-rpa` v0.1.0（`.dsh/skills/sa-tdd-rpa/SKILL.md`）；執行紀錄與每次使用後的改進規則在該目錄的 `references/runs.md` 與 `CHANGELOG.md`。
 
 **UI 文案修正與部署驗證**：先前 BF-01 的 Kanban 工單詳情把授權欄位「點名方式」顯示成「私聊」的問題已修正。`src/client/ticket.tsx` 只對 `mandate.actor.source === 'kaneo'` 且 `addressed: 'direct'` 套用新 key `addressed.kanbanDirect`（「直接请求／Direct request」）；Feishu 的 `direct` 仍用 `addressed.direct`（「私聊／Direct message」）。新增 UI 測試覆蓋中英文與兩個來源，`panel-execution`＋`locales` 19 項通過，`pnpm typecheck` 通過。
 
