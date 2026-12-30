@@ -9,7 +9,7 @@
 | 凭据 | Git 基线 `69ef14a` 跟踪两个疑似凭据路径。 | 未读内容，未验证有效性或撤销状态。 |
 | 入库 | 源码先在 `to-do` 创建未指派卡，再贴来源标签；单靠标签不能挡住这个窗口。`requiredLabels` 按完整标签名匹配。 | 旧线上 `watchColumns=to-do`、`ingestEvents=true` 仅是历史快照；未重验。 |
 | 恢复 | 合成事件接真实追踪器和看门狗：先成功再失败误重排 1 次，冷启动先失败再成功漏重排。 | 不是生产事件；没有验证长故障、重启或无消息唤醒情形。 |
-| 测试和运行时 | 设计场景矩阵见 `TEST-REPORT.md`：80/83 个测试文件，五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过；`runtime` 长 timeout 93/93 通过，`environment` 8 通过/5 失败，`service-script` 未执行。开发依赖与运行版本不是同一套；仓库带构建产物。 | 仍缺非 WSL Linux runner；`store` 的 POSIX 权限与 `environment` 的 POSIX shell/PATH 差异未解；Windows 依需求停用 Feishu event consumer。 |
+| 测试和运行时 | 设计场景矩阵见 `TEST-REPORT.md`：80/83 个测试文件，五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过；`runtime` 长 timeout 93/93 通过，`environment` 10 通过/0 失败/3 跳过，`service-script` 未执行。开发依赖与运行版本不是同一套；仓库带构建产物。 | 仍缺非 WSL Linux runner；`store` 的 POSIX 权限与 `environment` 的 3 项 POSIX shim 执行未解；Windows 依需求停用 Feishu event consumer。 |
 | 管理面和并发 | 本地去重不构成跨 Host 排他；同一张卡只有分别满足两台准入时才可能双跑。Gitea 当前启动路径只检查宪章。 | 旧管理 API 观测不是当前鉴权结论；未做真双 Host 验证，未测线上发现时延。 |
 
 ## 阶段与退出门槛
@@ -71,7 +71,7 @@
 ### 跨平台回归交接
 
 - 本机服务脚本和对应测试与 `b8ff221` 无差异；Git Bash 仍使用 Windows Node，本机也没有可用的本地 Linux 容器引擎。服务脚本套件依赖 Python 3 的 `fcntl` 和 POSIX 进程信号，本轮未执行；不使用 WSL。
-- 先在获准的非 WSL Linux runner 上准备两个完整的隔离工作树（基线 `b8ff221` 和待验候选源码），记录 OS、Node、pnpm、Python 3、依赖来源及两份源码标识。此前锁文件只有两个 peer 声明；本轮已将 `@deepseek-ai/cordis-plugin-include@1.0.10-alpha.1` 与 `@deepseek-ai/dsh-http-proxy@0.2.1-alpha.2` 加入 `dev/package.json`、更新锁档并安装。`tests/bundle-patch.spec.ts` 2/2 通过（修正 S3 行与主 Session web/todo 的过时断言）；`tests/environment.spec.ts` 8 通过、5 失败，剩余均为 Windows 上 POSIX shell/PATH/git 路径期待，仍需非 WSL Linux runner。
+- 先在获准的非 WSL Linux runner 上准备两个完整的隔离工作树（基线 `b8ff221` 和待验候选源码），记录 OS、Node、pnpm、Python 3、依赖来源及两份源码标识。此前锁文件只有两个 peer 声明；本轮已将 `@deepseek-ai/cordis-plugin-include@1.0.10-alpha.1` 与 `@deepseek-ai/dsh-http-proxy@0.2.1-alpha.2` 加入 `dev/package.json`、更新锁档并安装。`tests/bundle-patch.spec.ts` 2/2 通过（修正 S3 行与主 Session web/todo 的过时断言）；`tests/environment.spec.ts` 修正 git origin Windows 路径引号与 PATH `delimiter` 期待后为 10 通过/0 失败；3 项需要实际 POSIX shell 执行无扩展名 shim 的测试在 Windows 明确 skip，仍需非 WSL Linux runner。
 - 旧版测试曾用本机 DSH 0.4 的 `cordis-plugin-include@1.3.0`／`dsh-http-proxy@0.4.0-rc.2` 临时替代并失败；该历史结果说明不能用较新包替代锁定版本，现已改用上一条锁定版本。`tests/runtime.spec.ts` 修正过时平台期待后（24 项 `WORK_TOOLS`、主 Session `pwsh`/`bash`、gitconfig 引号、PATH `delimiter`），先由 82 通过/11 失败改善为 91 通过/2 失败；进一步发现单测继承测试 Host 的 `DSH_HOME`，使 `storedConnections.warm` 读取操作者真实 `.credentials.yaml` 并逐服务尝试 storage 网络（每服务最长 8 秒），造成 beforeEach 偶发 timeout 与级联重复注册。加入 `tests/setup.ts` 凭据隔离后，在 30 秒测试／40 秒 hook timeout 下完整执行为 **93/93 通过**，不再读取真实凭据或发起 storage 请求；跨环境验收仍需非 WSL Linux runner。
 - 在两份工作树以同一工具链先运行 `pnpm --dir dev run test tests/service-script.spec.ts tests/bundle-patch.spec.ts`，再运行 `pnpm test`。只使用测试夹具，不挂载实机配置、状态或凭据，不直接调用服务管理脚本。保存失败用例名、错误和启动超时；只有输入与环境可比，才能区分环境问题、基线已有失败和候选新增回归。
 
@@ -113,8 +113,9 @@
 
 ### 场景测试补证与 Kanban 文案修正（2026-12-30）
 
-- 依 `docs/001`–`docs/010` 编排五组场景并补跑遗漏套件，覆盖 80/83 个测试文件；五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过。唯一失败是 `store.spec.ts` 在 Windows 不套用 POSIX `0700`/`0600` 权限位。`runtime.spec.ts` 修正过时平台期待并隔离凭据后为 93/93 通过；`environment.spec.ts` 为 8 通过、5 失败；`service-script.spec.ts` 因无非 WSL POSIX 环境未执行。详见 `TEST-REPORT.md`。
+- 依 `docs/001`–`docs/010` 编排五组场景并补跑遗漏套件，覆盖 80/83 个测试文件；五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过。唯一失败是 `store.spec.ts` 在 Windows 不套用 POSIX `0700`/`0600` 权限位。`runtime.spec.ts` 修正过时平台期待并隔离凭据后为 93/93 通过；`environment.spec.ts` 为 10 通过、0 失败、3 跳过；`service-script.spec.ts` 因无非 WSL POSIX 环境未执行。详见 `TEST-REPORT.md`。
 - 单元测试凭据隔离：新增 `tests/setup.ts` 并经 `vitest.config.ts` 的 `setupFiles` 在每档测试开始把 `DSH_CREDENTIALS_PATH` 指向暂存目录中不存在的文件，`afterAll` 清理目录。`storedConnections.warm` 因而立即返回 credential failure，不读操作者真实凭据、也不向 storage host 发送 masked key。`runtime.spec.ts` 重跑 93/93 通过；另 9 个相关测试档（`model-surface`、`settings`、`health`、`tools`、`outbox`、`followups`、`queue`、`runtime-concurrency`、`bdd-storage`）共 130/130 通过。该隔离只用于单元测试，不改变 Worker 运行时凭据边界。
+- `tests/environment.spec.ts` 修正 git origin 的 Windows 路径引号与 PATH `delimiter` 期待后为 10 通过/0 失败；3 项需要实际 POSIX shell 执行无扩展名 `#!/bin/sh` shim 的测试以 `it.skipIf(process.platform === 'win32')` 明确跳过，留给非 WSL POSIX runner 验收。`pnpm typecheck` 通过。
 - 依用户要求，`tests/sources.spec.ts` 的 Feishu event consumer 在 Windows 以 `describe.skipIf` 停用（该档 64 通过、7 跳过）；Feishu 源码与其他测试保留，`cordis.patch.yml` 原本已把 `dsh-superagent-feishu` 设为 `disabled: true`。不把停用测试计为通过，仍保留非 Windows POSIX 复验条件。
 - CUA/Chrome 完整业务流程脚本确认 #62 详情正确，但发现 Kanban `addressed: 'direct'` 被显示为「私聊」。修正为只有 `mandate.actor.source === 'kaneo'` 使用新 key `addressed.kanbanDirect`（「直接请求／Direct request」）；Feishu direct 保留「私聊／Direct message」。新增中英文来源区分测试，`panel-execution` 与 `locales` 19 项通过，`pnpm typecheck` 通过。
 - 从当前工作树在隔离目录重建 `lib`（29 个文件、1,487,656 bytes），JavaScript 语法与关键文案/guard 检查通过。将含 guard 的现有 `lib` 备份至 `C:\Users\shawoo\AppData\Local\Temp\superagent-ui-live-26b07148b35d4f2ba71db66241adda71\previous-lib` 后整目录换装；`lib/client.js` SHA-256 `D1BA41C8F32BFDADB9826FC4AAF9E2A1A7DC265E35E59795D015534D32EC6E71`、`lib/index.js` SHA-256 `618B9E6739F94719324297E9FDF2AD43D17C4FBE1ABEC3F66CFD3C88392A8A94`。`set_bundle` 返回 applied、changed=false，3080 Pid 121048 未重启，总览 problems 0、四个来源 ready。CUA 刷新 Chrome 后回到 DSH 首页，再从侧栏重开「自主进化」；#62 详情显示「点名方式：直接请求」，Chrome 保持开启，未按保存、派工、清理或送讯。
