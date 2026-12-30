@@ -121,6 +121,14 @@
 - CUA/Chrome 完整业务流程脚本确认 #62 详情正确，但发现 Kanban `addressed: 'direct'` 被显示为「私聊」。修正为只有 `mandate.actor.source === 'kaneo'` 使用新 key `addressed.kanbanDirect`（「直接请求／Direct request」）；Feishu direct 保留「私聊／Direct message」。新增中英文来源区分测试，`panel-execution` 与 `locales` 19 项通过，`pnpm typecheck` 通过。
 - 从当前工作树在隔离目录重建 `lib`（29 个文件、1,487,656 bytes），JavaScript 语法与关键文案/guard 检查通过。将含 guard 的现有 `lib` 备份至 `C:\Users\shawoo\AppData\Local\Temp\superagent-ui-live-26b07148b35d4f2ba71db66241adda71\previous-lib` 后整目录换装；`lib/client.js` SHA-256 `D1BA41C8F32BFDADB9826FC4AAF9E2A1A7DC265E35E59795D015534D32EC6E71`、`lib/index.js` SHA-256 `618B9E6739F94719324297E9FDF2AD43D17C4FBE1ABEC3F66CFD3C88392A8A94`。`set_bundle` 返回 applied、changed=false，3080 Pid 121048 未重启，总览 problems 0、四个来源 ready。CUA 刷新 Chrome 后回到 DSH 首页，再从侧栏重开「自主进化」；#62 详情显示「点名方式：直接请求」，Chrome 保持开启，未按保存、派工、清理或送讯。
 
+### 候选完整端到端复验 #64（2026-12-30）
+
+- 用户要求以 CUA 完整走一遍任务发起到完成。Kaneo 新分页显示登录页，未输入凭证；测试卡用测试环境 Kaneo REST 在 `Superagent` 项目建立并指派 `解雨心`，CUA 在 Chrome 的「自主进化」面板逐段观察；Kanban 状态与留言用 REST 读回。
+- 测试卡 #64 `vaha4wccuokd04w4n6l6xuhi`（`SuperAgent CUA 完整流程自测 2026-12-30T06:11:38Z`）先建于 `to-do`，再移至 `ready`；只要求 Worker 在 Kanban 留言一行 `SuperAgent CUA E2E OK`，禁止改程式、建 PR/Issue 或写其他外部系统。
+- 06:13:10Z 评估接受并建立工单 `818c0f1ce55c0d7d2dcd89115a69683b`，06:13:16Z 指派启动；06:14:02Z Kanban 卡 `ready → in-progress`，06:14:04Z 送達、06:14:06Z 读取。06:15:26Z Worker report `ready`、summary `SuperAgent CUA E2E OK`，工单 `ended/completed`、未投递 0；Kanban 卡随后 `done`，两笔留言（06:13:10Z、06:15:35Z）均含该行与 `dsh-superagent` 标记。
+- CUA 全程确认：基线总览到达 4/已评估 4/接单或续做 2、执行中 0/1；评估页 #64 显示「接单／名單裡的人明確請求」；执行页先显示执行中 1/1、排队 0；工单详情为明确授权、Kanban 前端岗位（ux-fdep）、岗位 ux-fdep、宪章 v14、点名方式「直接请求」、策略版本 `5cc8f4b1`、订阅线程 1，最终显示「已完成」「工单已结束」与已送达输入 1（`ready → in-progress`）；结束页显示「已完成」。最终总览到达 6/已评估 5/接单或续做 3、执行中 0/1、排队 0、在飞职责 0、异常 0（1 个宪章过期），Host Pid 121048、problems 0。
+- 本次只建立并执行这一张 #64 测试卡，工作树无新增变更；Worker 权限与真实重投设置未变。该 E2E 验证的是流程闭环，不构成 Worker 凭据隔离或生产放行；未进行 Worker 全量工具日志审计。
+
 ### 隔离验收交接
 
 - 启动前记录候选包 SHA-256、目标 DSH 版本、独立的绝对 `stateDir` 和测试项目。使用独立凭据配置，核对 BDD 回退不会读取生产凭据；不挂载生产状态，不启用其他生产来源。全局暂停只阻止评估、派工和外发，来源仍可记录事件，不能代替隔离。
@@ -132,6 +140,6 @@
 | 门禁 | 已有证据 | 仍需人工或外部条件 |
 | --- | --- | --- |
 | 真实自动重投 | 持久化 relay budget 的本地存储与合成生产者验收通过；真实 producer 路径未接入 | 逐个真实 producer 提供可靠的未执行证据或下游幂等保障；未具备前维持关闭 |
-| Worker 凭据隔离 | CUA/PTC guard 已部署；3080 候选验证通过；Windows sandbox 读取不受限 | 凭据所有者轮换或撤销暴露凭据并提供独立 OS／容器账号与文件权限；在此之前不扩大 Worker 实测 |
+| Worker 凭据隔离 | CUA/PTC guard 已部署；3080 候选验证通过；Windows sandbox 读取不受限 | 凭据所有者轮换或撤销暴露凭据并提供独立 OS／容器账号与文件权限；后续未经明确授权不扩大 Worker 实测 |
 | 跨环境验收 | Windows 分组汇总 1439 通过/0 失败/26 跳过；`runtime` 93/93；`environment` 10/0/3；`service-script` 15 跳过 | 维护者提供非 WSL Linux runner，实际执行 store 权限位 1 项、environment POSIX shim 3 项、service-script 15 项及重新启用 Feishu 时的 7 项 consumer 测试 |
-| 目标运行时完整 E2E | #62 换装前 E2E 通过；#63 候选只完成 intake→accept→建单后人工停止；候选 UI 已经 CUA 验证 | 凭据边界处理后，在 3080 候选上重跑完整 E2E 并保存结果 |
+| 目标运行时完整 E2E | #64 在 3080 当前候选完整通过：评估接受、Worker `ready`、summary `SuperAgent CUA E2E OK`、工单 completed、未投递 0、Kanban `done` 与两笔留言；CUA 已确认 UI（详见上节） | 无额外 E2E 阻塞；正式生产放行仍受 Worker 凭据边界约束 |
