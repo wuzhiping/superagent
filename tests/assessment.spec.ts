@@ -35,11 +35,14 @@ function setup(strength: 'explicit' | 'inferred' = 'inferred', bodies = Array.fr
   const repo = new MemoryRepositories()
   const sources = new SourceRegistry(() => SettingsSchema.parse({}))
   sources.register(githubKind)
+  const handle = vi.fn<AssessorHost['effects']['handle']>()
+  const deliver = vi.fn<AssessorHost['deliver']>(async () => {})
+  const candidateCard = vi.fn<AssessorHost['candidateCard']>(async candidate => ({ eval_id: candidate.evalId }))
   let engine!: Engine
   const host: AssessorHost = {
     get engine() { return engine }, commands, deployment: testDeployment(), settings: () => SettingsSchema.parse({}),
     threadContext: threadContext ?? (trigger => sources.threadContext(trigger)),
-    effects: { enqueue: () => {}, handle: () => {} }, paused: () => false, deliver: async () => {}, candidateCard: async candidate => ({ eval_id: candidate.evalId }),
+    effects: { enqueue: () => {}, handle }, paused: () => false, deliver, candidateCard,
   }
   const assessor = new MasterAssessor(host)
   const policy: Policy = { version: 'v1', paused: false, evalTimeoutMs: 600_000, gate: () => ({ admissible: true, strength, basis: { via: 'followup' } }),
@@ -57,11 +60,60 @@ function setup(strength: 'explicit' | 'inferred' = 'inferred', bodies = Array.fr
   // Per-Eval state retained by the assessor and released when the Eval ends.
   const kept = assessor as unknown as { evals: Map<string, unknown> }
   const size = () => kept.evals.size
-  return { repo, engine, assessor, tools, size, gate }
+  return { repo, engine, assessor, tools, size, gate, deliver, candidateCard, runAssessment: handle.mock.calls[0]![1] }
 }
 const issue = (n: number): Trigger => ({ id: `issue-${n}`, source: 'github', threads: [{ source: 'github', id: String(n) }], actor: { source: 'github', id: 'bob' }, human: true,
   at: new Date(Date.UTC(2026, 8, 9, 0, 0, n)).toISOString(), text: `issue ${n}`, url: `https://github.com/acme/widgets/issues/${n}`, meta: { number: n } })
 const signal = new AbortController().signal
+
+it('drops a candidate card built after the same trigger moves to a new evaluation', async () => {
+  const s = setup()
+  const hold = deferred<Record<string, unknown>>()
+  s.candidateCard.mockReturnValueOnce(hold.promise)
+  s.engine.receive(issue(1)); s.engine.evaluateDue()
+  const old = s.engine.candidate('issue-1')!.evalId
+  const sending = s.runAssessment({ triggerId: 'issue-1' }, old)
+  s.engine.decide('issue-1', { kind: 'ignore', reason: 'not a request' })
+  expect(s.engine.reevaluate('issue-1')).toBe(true)
+  s.engine.evaluateDue()
+  const current = s.engine.candidate('issue-1')!.evalId
+  expect(current).not.toBe(old)
+  hold.resolve({ eval_id: old })
+  await sending
+  expect(s.deliver).not.toHaveBeenCalled()
+  await s.runAssessment({ triggerId: 'issue-1' }, current)
+  expect(s.deliver.mock.calls.map(([id]) => id)).toEqual([`candidate:${current}`])
+})
+
+it('drops a candidate that finishes while the delivery target is getting ready', async () => {
+  const s = setup()
+  const started = deferred()
+  const hold = deferred()
+  const steered = vi.fn()
+  s.deliver.mockImplementation(async (_id, _text, authorize) => {
+    started.resolve()
+    await hold.promise
+    authorize?.()
+    steered()
+  })
+  s.engine.receive(issue(1)); s.engine.evaluateDue()
+  const sending = s.runAssessment({ triggerId: 'issue-1' }, s.engine.candidate('issue-1')!.evalId)
+  await started.promise
+  s.engine.decide('issue-1', { kind: 'ignore', reason: 'not a request' })
+  hold.resolve()
+  await sending
+  expect(steered).not.toHaveBeenCalled()
+})
+
+it('lets the effect retry a real delivery error without marking the candidate delivered', async () => {
+  const s = setup()
+  s.deliver.mockRejectedValueOnce(new Error('history unreadable'))
+  s.engine.receive(issue(1)); s.engine.evaluateDue()
+  const evalId = s.engine.candidate('issue-1')!.evalId
+  await expect(s.runAssessment({ triggerId: 'issue-1' }, evalId)).rejects.toThrow('history unreadable')
+  expect(s.repo.threads.get('github:1')?.evaluating).toMatchObject({ id: evalId })
+  expect(s.repo.threads.get('github:1')?.evaluating?.delivered).toBeUndefined()
+})
 
 it('keeps nothing for an Eval once it is decided, as for one that timed out', async () => {
   const s = setup()

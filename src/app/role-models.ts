@@ -1,8 +1,18 @@
-/** Resolves and seeds per-role default models on newly created sessions without mutating the global DSH default. */
+/** Reads the Host model catalog and seeds per-role models without mutating the global DSH default. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller/types'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { RoleModel } from '../policy.ts'
+
+/** Prefer the current model service; only fall back when its catalog method is absent. */
+export async function loadModelCatalog(ctx: Context): Promise<ModelCatalog> {
+  const current = ctx.get('modelController') as { catalog?: () => Promise<ModelCatalog> } | undefined
+  if (typeof current?.catalog === 'function') return current.catalog()
+  const legacy = ctx.get('sessionController')
+  if (typeof legacy?.modelCatalog === 'function') return legacy.modelCatalog()
+  throw new Error('This DSH Host does not expose a model catalog')
+}
 
 /** Resolve a configured route through the live provider; catalog membership is not a restriction. */
 export async function resolveRoleModel(ctx: Context, model: RoleModel): Promise<ModelSelection> {

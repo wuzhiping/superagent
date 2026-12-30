@@ -1588,6 +1588,21 @@ it('refuses an ended ticket\'s worker its tools, and restricts the main Session 
   expect(restricts.get(sessionId)).toEqual([{ allow: ['read', 'read_image', 'grep', 'bash', 'job_output', 'job_list', 'job_kill', 'web_search', 'skill'] }])
 })
 
+it('denies an Executor Session the profile\'s dynamic program tools while keeping its work and orchestration tools', async () => {
+  const { ticket, sessionId } = await acceptedTicket()
+  const guard = guards.get(sessionId)!
+  for (const name of ['cua', 'cua_run_code', 'run_code']) expect(guard({ name, arguments: {} }), name).toBe(`Tool "${name}" is not available to an Executor Session`)
+  for (const name of ['read', 'bash', 'subagent', 'orchestrator_read', 'orchestrator_report']) expect(guard({ name, arguments: {} }), name).toBeUndefined()
+  await (controller.create as (options: { sessionId: string }) => Promise<void>)({ sessionId: 'guard-child' })
+  const child = agents.get('guard-child')! as unknown as { session: { header: { parentSession?: string } } }
+  child.session.header = { parentSession: sessionId }
+  await (runtime as unknown as { ctx: Context }).ctx.parallel('agent/created', { agent: child } as never)
+  expect(guards.get('guard-child')!({ name: 'cua_run_code', arguments: {} })).toBe('Tool "cua_run_code" is not available to an Executor Session')
+  runtime.engine.stopTicket(ticket.id)
+  expect(guard({ name: 'cua_run_code', arguments: {} })).toBe('Ticket ended; new work needs a new authorized ticket')
+  expect(guards.get('guard-child')!()).toBe('Ticket ended; new work needs a new authorized ticket')
+})
+
 it('gives an explicit ticket\'s worker a prompt without the limits of an inferred Mandate', async () => {
   const { sessionId } = await acceptedTicket()
   await runtime.idle()
@@ -1816,4 +1831,3 @@ it('keeps the Policy the main Session judges by in its prompt, after admission a
   expect(policy()).toContain('No rule is enabled: a proactive candidate can only be ignored.')
   expect(policy()).toContain('The accept mode and the rules decide proactive candidates only')
 })
-

@@ -13,7 +13,7 @@ import { AgentDelivery, messageId } from './delivery.ts'
 import type { Effects } from './effects.ts'
 import type { Variable } from './execution-environment.ts'
 import { RetryHealth } from './retry-health.ts'
-import { TurnOutcomes } from './turn-outcomes.ts'
+import { TurnOutcomes, type RecoveryWindow } from './turn-outcomes.ts'
 import { initializeRoleModel } from './role-models.ts'
 import { bundledSkills } from './skill-files.ts'
 import { SKILL_PREFIX, type PromptVersion, type Prompts } from './prompts.ts'
@@ -63,6 +63,11 @@ const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'bash
   'web_fetch', 'skill', 'todo_write', 'subagent', 'list_subagent_models', 'send_message', 'list_agents', 'interrupt_agent',
   // A deliverable that is not code lives in the object store, so the worker needs the store's tools to put it there.
   'minio_list', 'minio_read', 'minio_write', 'minio_bucket']
+/**
+ * Programmatic control tools a profile can register on an Agent's own scope (CUA/PTC). `tools.restrict()` masks only
+ * inherited tools, so these later registrations need the execution guard as well. A worker has no work use for them.
+ */
+const WORKER_PROGRAM_TOOLS = new Set(['cua', 'cua_run_code', 'run_code'])
 /** What the main Session is told when it would wait: what it waits for comes to it, and a waiting step holds back the next. */
 const NO_WAIT = 'Reports, follow_up notices, new candidates and a background job\'s end with its output arrive by themselves as messages; '
   + 'end the turn instead of waiting for them.'
@@ -210,8 +215,8 @@ export class Sessions {
   forget(requestId: string): void { this.relays.delete(requestId) }
   /** Whether the main Session's last turn failed, which means the model service did not answer. */
   failed(): boolean { return this.turns.failing() }
-  /** Whether a turn of the main Session ended well after the last failure, which means the model service answers again. */
-  recovered(): boolean { return this.turns.recovered() }
+  /** The main Session's latest observed recovery after a turn error. */
+  recovery(): RecoveryWindow | undefined { return this.turns.recovery() }
   /** The failure the main Session's last turn reported, when it failed. */
   lastFailure(): { code: string; message: string } | undefined { return this.turns.lastFailure() }  /** Enqueues a durable background notice for injection into the main Session; a new notice with the same `name` replaces a still-waiting notice of that `name`. */
   notify(name: string, value: Record<string, unknown>, summary: string): void { this.host.effects.enqueue('notice', name, { value, summary }) }
@@ -336,9 +341,11 @@ export class Sessions {
     const store = this.host.store
     const parent = scopeParentOf(agent)
     const allow = WORK_TOOLS.filter(name => agent.ctx.tools.get(name, parent))
-    return [agent.ctx.tools.restrict({ allow }), agent.ctx.tools.guard(() => {
+    return [agent.ctx.tools.restrict({ allow }), agent.ctx.tools.guard(execution => {
       const current = store.tickets.get(ticketId)
-      return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined
+      if (!current || !liveTicket(current)) return 'Ticket ended; new work needs a new authorized ticket'
+      return execution?.name && WORKER_PROGRAM_TOOLS.has(execution.name)
+        ? `Tool "${execution.name}" is not available to an Executor Session` : undefined
     })]
   }
   /**

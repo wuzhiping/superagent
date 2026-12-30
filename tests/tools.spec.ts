@@ -16,6 +16,18 @@ const words = (count: number) => Array.from({ length: count }, () => 'word').joi
 const read = (resource: string, page: { offset?: number; limit?: number } = {}) =>
   h.runTool(h.runtime.masterId, 'orchestrator_read', { resource, ...page })
 
+it.each(['current', 'legacy'])('reads the %s Host catalog through HTTP and model resources', async version => {
+  const models = [{ id: 'm1', name: 'One' }, { id: 'm2', name: 'Two' }]
+  const catalog = { default: { provider: 'p', model: 'm1' }, routableProviders: ['p'], groups: [{ id: 'p', name: 'Provider', models }], failures: [] }
+  const load = vi.fn(async () => catalog)
+  if (version === 'current') h.ctx.reflect.provide('modelController', { catalog: load })
+  else Object.assign(h.controller, { modelCatalog: load })
+  expect(await h.api('GET', 'models')).toEqual({ status: 200, body: catalog })
+  expect(await read('models')).toMatchObject({ default: catalog.default, providers: [{ id: 'p', count: 2, read: 'models/p' }] })
+  expect(await read('models/p', { limit: 1 })).toEqual({ items: [models[0]], next_offset: 1 })
+  expect(load).toHaveBeenCalledTimes(3)
+})
+
 it('reads the lists, a ticket, a decision, the settings, the prompts and the models as resources', async () => {
   const { ticket, trigger } = await h.acceptedTicket(feishu('1', '@bot 修一下回归'))
   await h.acceptedTicket(feishu('2', '@bot 再修一个'))

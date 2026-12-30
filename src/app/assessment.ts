@@ -38,6 +38,8 @@ export const AssessmentSchema = z.object({
 const TRIGGER_CHARS = 4000, NEAR_CHARS = 1200, WINDOW_CHARS = 400, STUB_CHARS = 50
 const FINISHED = 'This assessment has finished: it was decided, timed out or restarted'
 const EXPLICIT = 'This is an explicit request, which is routed instead of assessed: use orchestrator_route with its trigger_id and kind accept, attach, stop or ignore'
+/** Signals that an assessment ended before its candidate could be queued. */
+class CandidateFinished extends Error {}
 type AssessmentContext = Awaited<ReturnType<typeof admissionContext>>
 type ReadCache = {
   snapshots: Map<string, string>; images: Map<string, { id: string; text: string }>; messages: Map<string, string>; cursors: Set<string>
@@ -63,8 +65,8 @@ export interface AssessorHost {
   charterAllows?(trigger: Trigger): Promise<boolean>
   /** The duty the card names: its brief, or why it may not start (TDD/016). */
   duty?(trigger: Trigger): Promise<DutyGate>
-  /** Delivers a candidate card to the main Session once per request ID, resolving after the Session receives it. */
-  deliver(requestId: string, text: string): Promise<void>
+  /** Delivers a candidate card once per request ID. Calls `authorize` synchronously just before writing to the inbox. */
+  deliver(requestId: string, text: string, authorize: () => void): Promise<void>
   candidateCard(candidate: Candidate): Promise<Record<string, unknown>>
 }
 
@@ -121,7 +123,17 @@ export class MasterAssessor implements Assessor {
     host.effects.handle('assessment', async ({ triggerId }, evalId) => {
       const candidate = this.host.engine.candidate(triggerId)
       if (candidate?.evalId !== evalId) return
-      await this.host.deliver(`candidate:${evalId}`, JSON.stringify({ kind: 'candidate', ...await this.host.candidateCard(candidate) }))
+      const card = await this.host.candidateCard(candidate)
+      const current = () => this.host.engine.candidate(triggerId)?.evalId === evalId
+      if (!current()) return
+      try {
+        await this.host.deliver(`candidate:${evalId}`, JSON.stringify({ kind: 'candidate', ...card }), () => {
+          if (!current()) throw new CandidateFinished(FINISHED)
+        })
+      } catch (error) {
+        if (error instanceof CandidateFinished) return // A stale effect is complete, not a transport failure.
+        throw error
+      }
       this.host.engine.candidateDelivered(evalId)
     }, { limit: () => host.paused() ? 0 : 4 })
   }

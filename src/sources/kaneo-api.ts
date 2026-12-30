@@ -7,6 +7,7 @@
  * client keeps the allowance the server reports (`x-ratelimit-remaining`, `x-ratelimit-reset`) and waits before the
  * request that would spend the last of it, instead of walking into the refusal.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { apiBase } from './kaneo-config.ts'
 
@@ -17,7 +18,7 @@ const RETRIES = 3
 const RATE_RETRIES = 6
 /** Requests kept in reserve: the last few of an allowance are left to the other consumers of the same key. */
 const RESERVE = 3
-/** Longest single wait, so a hostile `Retry-After` cannot park the Source forever. */
+/** Above this wait budget, surface the failure rather than retrying before the requested deadline. */
 const MAX_WAIT_MS = 90_000
 export type KaneoFetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -73,11 +74,13 @@ const errorText = (text: string, status: number): string => {
   const trimmed = text.trim()
   return trimmed ? `${trimmed.slice(0, 300)} (${status})` : `Kanban answered ${status}`
 }
-const retryAfter = (headers: Headers): number | undefined => {
-  const value = headers.get('retry-after')
+const retryAfter = (headers: Headers, now = Date.now()): number | undefined => {
+  const value = headers.get('retry-after')?.trim()
   if (!value) return undefined
-  const seconds = Number(value)
-  return Number.isFinite(seconds) ? seconds * 1000 : undefined
+  if (/^\d+$/.test(value)) return Number(value) * 1000
+  if (!/^[A-Za-z]{3},? /.test(value)) return undefined
+  const date = Date.parse(value)
+  return Number.isFinite(date) ? Math.max(0, date - now) : undefined
 }
 /** The allowance Kanban reports with every answer: what is left, and when it is restored. */
 interface Allowance { remaining?: number; resetAt?: number }
@@ -85,8 +88,8 @@ interface Allowance { remaining?: number; resetAt?: number }
  * Reads the allowance from a response's headers. `x-ratelimit-reset` is an epoch in milliseconds, but a server may report
  * seconds, so a value too small to be milliseconds is read as seconds.
  */
-function allowanceOf(headers: Headers, now: number): Allowance {
-  const remaining = Number(headers.get('x-ratelimit-remaining'))
+function allowanceOf(headers: Headers): Allowance {
+  const remaining = Number(headers.get('x-ratelimit-remaining') ?? NaN)
   const reset = Number(headers.get('x-ratelimit-reset'))
   return {
     ...Number.isFinite(remaining) ? { remaining } : {},
@@ -95,10 +98,9 @@ function allowanceOf(headers: Headers, now: number): Allowance {
 }
 /** How long to wait for a 429, from the headers that say so, falling back to a growing wait. */
 function waitFor(headers: Headers, allowance: Allowance, attempt: number, now: number): number {
-  const named = retryAfter(headers)
-    ?? (allowance.resetAt === undefined ? undefined : Math.max(0, allowance.resetAt - now))
-  const wait = named ?? 1000 * 2 ** (attempt - 1)
-  return Math.min(MAX_WAIT_MS, Math.max(50, wait))
+  const reset = (allowance.resetAt ?? 0) - now
+  const named = retryAfter(headers, now) ?? (reset > 0 ? reset : undefined)
+  return Math.max(50, named ?? 1000 * 2 ** (attempt - 1) * (1 + Math.random()))
 }
 
 /** One Kanban server; `request` is the only method that touches the network, so tests substitute `fetch` and the retry clock. */
@@ -106,10 +108,11 @@ export class KaneoClient {
   private readonly base: string
   /** What Kanban last said about the key's allowance, so the next request can wait instead of being refused. */
   private allowance: Allowance = {}
+  private limitedUntil = 0
   /** The account behind the key, read once: it identifies the post and does not change while the process runs. */
   private account?: z.infer<typeof KaneoUserSchema>
   constructor(private readonly config: { baseUrl: string; apiKey: string }, private readonly fetchImpl: KaneoFetch = (input, init) => fetch(input, init),
-    private readonly wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    private readonly wait: (ms: number, signal?: AbortSignal) => Promise<void> = (ms, signal) => sleep(ms, undefined, { signal })) {
     this.base = apiBase(config.baseUrl)
   }
 
@@ -117,62 +120,64 @@ export class KaneoClient {
    * Waits while the key's allowance is nearly spent, so the request that would empty it is not sent at all. `RESERVE`
    * requests are left for the other consumers of the same key; a reset that has already passed needs no wait.
    */
-  private async throttle(): Promise<void> {
-    const { remaining, resetAt } = this.allowance
-    if (remaining === undefined || remaining > RESERVE || resetAt === undefined) return
-    const waitForReset = resetAt - Date.now()
-    if (waitForReset <= 0) return
-    await this.wait(Math.min(MAX_WAIT_MS, waitForReset))
-    this.allowance = {}
+  private async throttle(signal?: AbortSignal, failure?: KaneoError): Promise<void> {
+    const deadline = () => Math.max(this.limitedUntil,
+      (this.allowance.remaining ?? Infinity) <= RESERVE ? this.allowance.resetAt ?? 0 : 0)
+    const started = Date.now()
+    for (let until = deadline(); until > Date.now(); until = deadline()) {
+      if (until - started > MAX_WAIT_MS) throw failure ?? new KaneoError('Kanban cooldown exceeds the retry wait budget', 429)
+      await this.wait(Math.max(0, until - Date.now()), signal)
+      if (deadline() <= until) return
+    }
   }
 
-  /** Sends one request and parses its JSON body; 429 and 5xx are retried with backoff, and a 404/403 surfaces as `KaneoError` with its status. */
+  /** Retries explicit 429s and transient reads; never repeats an ambiguous write or a malformed success response. */
   async request<T>(schema: z.ZodType<T>, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
-    let lastError: unknown
-    let rateAttempt = 0
-    for (let attempt = 1; attempt <= Math.max(RETRIES, RATE_RETRIES); attempt += 1) {
-      await this.throttle()
+    let lastLimit: KaneoError | undefined
+    for (let attempt = 1; ; attempt += 1) {
+      options.signal?.throwIfAborted()
+      await this.throttle(options.signal, lastLimit)
+      options.signal?.throwIfAborted()
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
       const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
+      let response: Response | undefined
+      let text: string
       try {
-        const response = await this.fetchImpl(`${this.base}${path}`, {
+        response = await this.fetchImpl(`${this.base}${path}`, {
           method, signal,
           headers: { accept: 'application/json', 'x-api-key': this.config.apiKey, ...body === undefined ? {} : { 'content-type': 'application/json' } },
           ...body === undefined ? {} : { body: JSON.stringify(body) },
         })
-        const text = await response.text()
-        // Every answer, a success or a refusal, reports the allowance; keeping it is what makes the next request cheap.
-        this.allowance = allowanceOf(response.headers, Date.now())
-        if (response.ok) {
-          const parsed: unknown = text ? JSON.parse(text) : undefined
-          return schema.parse(parsed)
-        }
-        const error = new KaneoError(errorText(text, response.status), response.status)
-        if (response.status === 429) {
-          rateAttempt += 1
-          if (rateAttempt >= RATE_RETRIES) throw error
-          lastError = error
-          await this.wait(waitFor(response.headers, this.allowance, rateAttempt, Date.now()))
-          continue
-        }
-        if (response.status < 500 || attempt >= RETRIES) throw error
-        lastError = error
-        await this.wait(retryAfter(response.headers) ?? 500 * attempt)
+        text = await response.text()
       } catch (caught) {
-        // A caller's abort ends the request; only network failures with retries left are retried.
         if (options.signal?.aborted) throw caught
-        if (caught instanceof KaneoError) {
-          if (attempt >= Math.max(RETRIES, RATE_RETRIES)) throw caught
-          lastError = caught
+        if (response && !response.ok) text = '' // Honor status/headers even if the error body could not be read.
+        else {
+          if (method !== 'GET' || options.retry === false || attempt >= RETRIES) throw caught
+          clearTimeout(timeout)
+          await this.wait(500 * attempt, options.signal)
           continue
         }
-        if (attempt === RETRIES) throw caught
-        lastError = caught
-        await this.wait(500 * attempt)
       } finally { clearTimeout(timeout) }
+      options.signal?.throwIfAborted()
+      this.allowance = allowanceOf(response.headers)
+      if (response.ok) return schema.parse(text ? JSON.parse(text) : undefined)
+
+      const error = new KaneoError(errorText(text, response.status), response.status)
+      if (response.status === 429) {
+        const now = Date.now()
+        const delay = waitFor(response.headers, this.allowance, attempt, now)
+        this.limitedUntil = Math.max(this.limitedUntil, now + Math.ceil(delay))
+        if (options.retry === false || attempt >= RATE_RETRIES || delay > MAX_WAIT_MS) throw error
+        lastLimit = error
+        continue
+      }
+      if (method !== 'GET' || options.retry === false || response.status < 500 || attempt >= RETRIES) throw error
+      const delay = retryAfter(response.headers) ?? 500 * attempt
+      if (delay > MAX_WAIT_MS) throw error
+      await this.wait(delay, options.signal)
     }
-    throw lastError instanceof Error ? lastError : new KaneoError(String(lastError))
   }
 
   /** Tasks of one board column, newest position first as Kanban returns them. */

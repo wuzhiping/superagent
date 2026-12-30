@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 // The two panel perspectives: the PM's seat and a post's seat read the same host, but show different tabs,
 // settings groups and pages.
-import { beforeEach, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { en, zh } from '../src/client/locales.ts'
-import { usePanel, mount, all, find, tab, click, text, settle } from './fixtures/panel.tsx'
+import { usePanel, mount, remount, all, find, tab, click, text, settle } from './fixtures/panel.tsx'
 import { memberCapabilities, server } from './fixtures/panel-server.ts'
 
 usePanel()
-
-beforeEach(() => { localStorage.clear() })
 
 it('opens in the PM perspective with every tab and settings group', async () => {
   await mount()
@@ -25,6 +23,14 @@ it('switches to the post perspective: fewer tabs, its own names, and it lands on
   expect(tab(zh['tab.execution.post']).getAttribute('aria-selected')).toBe('true')
   await click(tab(zh['tab.settings']))
   expect(all('.dt-settings-link').map(link => link.textContent)).toEqual([zh.settingsMyPost, '来源', '执行', '提示词', '部署'])
+})
+
+it('restores the post perspective from browser storage on a fresh mount', async () => {
+  await mount()
+  await click(find(zh['perspective.post'], '.dt-perspective-option'))
+  window.sessionStorage.clear()
+  await remount()
+  expect(find(zh['perspective.post'], '.dt-perspective-option').getAttribute('aria-pressed')).toBe('true')
 })
 
 it('keeps one host behind both perspectives', async () => {

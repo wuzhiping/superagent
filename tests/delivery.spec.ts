@@ -144,3 +144,20 @@ it('tells whether the Session holds a message: one waiting in its inbox, one it 
   const restored = fixture([f.steer.mock.calls[0]![0]])
   expect([await restored.holds('request'), await restored.holds('other')]).toEqual([true, false])
 })
+
+it('cannot distinguish an unrecorded claim from no dispatch after a failed flush and restart', async () => {
+  const f = fixture()
+  f.flush.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+    // A claimed message is no longer pending, and a rejected step may leave no user/message event.
+    f.inbox.nextStep.shift()
+    throw new Error('confirmation failed')
+  })
+  await expect(f.send()).rejects.toThrow('confirmation failed')
+  expect(f.steer).toHaveBeenCalledOnce()
+
+  const restored = fixture()
+  restored.read.mockRejectedValueOnce(new Error('history unreadable'))
+  await expect(restored.holds('request')).rejects.toThrow('history unreadable')
+  expect(await restored.holds('request')).toBe(false)
+  expect(restored.steer).not.toHaveBeenCalled()
+})

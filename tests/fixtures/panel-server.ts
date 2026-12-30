@@ -1,3 +1,4 @@
+/// <reference types="vitest/jsdom" />
 /**
  * Typed fake management API server for panel tests. Implements every route in `src/app/api.ts` and records any
  * undeclared query parameter or body mismatch in `server.misuse`, which `usePanelServer` asserts is empty after each test.
@@ -592,8 +593,12 @@ class Reply extends Response {
 
 export function usePanelServer(cleanup: () => void) {
   beforeEach(() => {
-    sessionStorage.clear()
     server = initial()
+    // Vitest's global/window alias can resolve Node's localStorage on Node 26.
+    const storage = jsdom.window.localStorage
+    storage.clear()
+    vi.stubGlobal('localStorage', storage)
+    sessionStorage.clear()
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
       if (server.down) return new Response(null, { status: 404 })
       const address = new URL(url, 'http://127.0.0.1:3082')

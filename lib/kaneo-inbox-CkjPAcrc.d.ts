@@ -1,5 +1,5 @@
-import "./kind-B876vTuF.js";
-import "./kaneo-api-BaNgAWFU.js";
+import "./kind-b1PIGXdI.js";
+import "./kaneo-api-Bfx9nE1g.js";
 //#region src/sources/kaneo-inbox.d.ts
 /** One event of another Source, as it is filed. */
 interface InboxEvent {

@@ -10,8 +10,9 @@ import { KV } from '../kv.ts'
 import { storedKaneoAccount } from './bdd-storage.ts'
 import { health, sourceContext, type Health, type SourceContext } from './host.ts'
 import { KaneoClient } from './kaneo-api.ts'
-import { DEFAULT_BASE_URL, DEFAULT_CLAIM_COLUMN, DEFAULT_PROJECT, DEFAULT_WATCH_COLUMNS, KaneoConfigSchema, KaneoStoredConfigSchema,
-  withoutRemovedBoardFields, kaneoTaskUrl, requiredLabelsOf, watchColumnsOf, type KaneoConfig } from './kaneo-config.ts'
+import { INBOX_COLUMN } from './kaneo-inbox.ts'
+import { DEFAULT_BASE_URL, DEFAULT_CLAIM_COLUMN, DEFAULT_PROJECT, KaneoStoredConfigSchema,
+  kaneoTaskUrl, requiredLabelsOf, watchColumnsOf, type KaneoConfig } from './kaneo-config.ts'
 import { kaneoLink, sendKaneo } from './kaneo-channel.ts'
 import { kaneoThreadContext } from './kaneo-read.ts'
 import { kaneoActorId, kaneoChannel, labelled, kaneoThreadKey, kaneoTrigger, KaneoCommentSchema,
@@ -21,7 +22,12 @@ import { pause } from './poll.ts'
 
 export const SOURCE = 'kaneo'
 
-const columns = (config: KaneoConfig): string => watchColumnsOf(config).join(', ') || 'no column'
+/** Share the effective request columns between the policy view and the poller. */
+function executionColumns(config: Pick<KaneoConfig, 'watchColumns' | 'ingestEvents'>) {
+  const configured = watchColumnsOf(config)
+  const inboxConflict = config.ingestEvents && configured.includes(INBOX_COLUMN)
+  return { watched: inboxConflict ? configured.filter(slug => slug !== INBOX_COLUMN) : configured, inboxConflict }
+}
 
 /**
  * The workspace whose members the Policy roster reads: the configured workspace, else the watched project's workspace, else
@@ -80,7 +86,7 @@ export const kaneoKind: SourceKind<KaneoConfig> = {
       hint: { zh: '从这台 Host 的 Kanban 账号能看到的项目里选一个；选中会把项目 id、名称、slug 一起填好，工作区也随之确定。',
         en: 'Pick one of the projects this Host\'s Kanban account can see; the choice fills in the project id, name and slug, and the workspace follows.' } },
     { key: 'watchColumns', type: 'text', label: { zh: '监听的列（slug，逗号分隔）', en: 'Watched columns (slugs, comma separated)' },
-      hint: { zh: '默认 ready（待開工）。任务进入这些列才成为请求。', en: 'Defaults to ready. Only tasks entering these columns become requests.' } },
+      hint: { zh: '默认 ready（待開工）。开启事件入库时，to-do 不接单，请另选执行列。', en: 'Defaults to ready. With event intake enabled, to-do cannot accept requests; choose a separate execution column.' } },
     { key: 'ingestEvents', type: 'switch', label: { zh: '其它来源先入库成卡', en: 'File other sources as cards' },
       hint: { zh: '打开（默认）：Gitea/ntfy 等其它来源的事件先在本项目的 to-do 列建卡，由看板统一调度；关闭：其它来源的事件直接成为请求（旧行为）。',
         en: 'On (default): events of other Sources such as Gitea and ntfy become cards in the to-do column of this project first, and the board schedules them; off: those events become requests directly (the old behavior).' } },
@@ -124,11 +130,10 @@ export const kaneoKind: SourceKind<KaneoConfig> = {
       columns: [{ key: 'id', type: 'text', label: { zh: '用户 id', en: 'User id' },
         choose: { zh: '选择看板成员', en: 'Choose a board member' }, refresh: { zh: '刷新成员', en: 'Refresh members' } },
         { key: 'name', type: 'text', label: { zh: '名称（可选）', en: 'Name (optional)' }, optional: true }] }],
-    explicit: { zh: '名单里的用户在 Kanban 看板上把任务放进监听列。', en: 'A user on the list puts a task into a watched Kanban column.' },
+    explicit: { zh: '名单里的用户在 Kanban 看板上把任务放进执行列。', en: 'A user on the list puts a task into a Kanban execution column.' },
     rows(stored) {
-      const config = KaneoConfigSchema.partial().parse(withoutRemovedBoardFields(stored))
-      const slugs = watchColumnsOf({ watchColumns: config.watchColumns ?? DEFAULT_WATCH_COLUMNS })
-      return slugs.map(slug => ({ id: slug, label: { zh: `列 ${slug}`, en: `Column ${slug}` }, note: { zh: '任务放入即请求', en: 'A placed task is a request' },
+      const { watched } = executionColumns(KaneoStoredConfigSchema.parse(stored))
+      return watched.map(slug => ({ id: slug, label: { zh: `列 ${slug}`, en: `Column ${slug}` }, note: { zh: '任务放入即请求', en: 'A placed task is a request' },
         cells: { listedUnaddressed: true, unlistedAddressed: false, unlistedUnaddressed: false } }))
     },
   },
@@ -302,7 +307,7 @@ export function refreshThreadPages (ctx: SourceContext, config: KaneoConfig): vo
 }
 
 export async function pollRound(ctx: SourceContext, config: KaneoConfig, client: KaneoClient, signal?: AbortSignal): Promise<number> {
-  const watched = watchColumnsOf(config)
+  const { watched, inboxConflict } = executionColumns(config)
   const labels = requiredLabelsOf(config)
   const bootstrapped = ctx.state.get(KV.kaneo.bootstrap) === true
   const started = new Date().toISOString()
@@ -322,6 +327,10 @@ export async function pollRound(ctx: SourceContext, config: KaneoConfig, client:
         const parsed = KaneoTaskSchema.safeParse(item)
         if (!parsed.success) continue
         const task = parsed.data
+        // The inbox card is created before its label is attached. Never admit from the reserved column;
+        // outside it, a tagged inbox card must also have an assignee before bootstrap or dedup can consume it.
+        if (config.ingestEvents && (task.status === INBOX_COLUMN ||
+          (!task.assigneeId?.trim() && task.labels.some(label => label.name.startsWith('from:'))))) continue
         if (!labelled(task, labels)) continue
         if (ctx.state.get(KV.kaneo.seen(task.id))) continue
         if (!bootstrapped && config.bootstrap === 'skip') {
@@ -352,14 +361,17 @@ export async function pollRound(ctx: SourceContext, config: KaneoConfig, client:
       failures.push(`${slug}: ${String(error)}`)
     }
   }
-  if (!bootstrapped) ctx.state.set(KV.kaneo.bootstrap, true)
+  if (!bootstrapped && watched.length) ctx.state.set(KV.kaneo.bootstrap, true)
   if (failures.length) throw new Error(`${failures.length} Kanban reads failed: ${failures.slice(0, 3).join('; ')}`)
-  ctx.report('kaneo', { state: 'ready', detail: `${received} new tasks from ${columns(config)}${config.observeUpdates ? `, ${observed} card updates` : ''}; next poll ≥ ${config.pollSeconds}s`, at: started })
+  const detail = `${received} new tasks from ${watched.join(', ') || 'no column'}${config.observeUpdates ? `, ${observed} card updates` : ''}; next poll ≥ ${config.pollSeconds}s`
+  ctx.report('kaneo', { state: inboxConflict ? 'error' : 'ready', detail: inboxConflict
+    ? `${INBOX_COLUMN} is reserved for event intake; remove it from watchColumns and use a separate execution column. ${detail}`
+    : detail, at: started })
   return config.pollSeconds
 }
 
 /** Polls until aborted; setup pending and a disabled Source pause quietly, and consecutive failures surface as source health. */
-async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
+export async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
   let failures = 0
   // One client for the whole watch: it holds what Kanban reported about the key's allowance and the account behind it, so
   // a round does not re-read its own identity and does not spend the allowance down without noticing.
@@ -371,11 +383,16 @@ async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
     try {
       // The key comes from the Source card, or from this Host's storage record (BDD storage): a Host needs no typed secret.
       const account = config?.apiKey ? config : config ? storedKaneoAccount(config.baseUrl) ?? config : undefined
-      if (!account?.apiKey) ctx.report('kaneo', health('paused', 'sourceOff'))
-      else {
+      if (!account?.apiKey) {
         failures = 0
-        if (client?.key !== account.apiKey) client = { key: account.apiKey, value: new KaneoClient(account) }
+        ctx.report('kaneo', health('paused', 'sourceOff'))
+      } else {
+        if (client?.key !== account.apiKey) {
+          failures = 0
+          client = { key: account.apiKey, value: new KaneoClient(account) }
+        }
         await pollRound(ctx, { ...config, ...account } as KaneoConfig, client.value, signal)
+        failures = 0
       }
     } catch (error) {
       failures += 1

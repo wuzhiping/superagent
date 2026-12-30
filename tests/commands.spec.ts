@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { CliError, Commands, commandError } from '../src/infra/commands.ts'
@@ -15,6 +16,7 @@ const send = (commands: Commands, message: OutboundMessage) => sources.send(mess
 const deployment = testDeployment({ github: { ...testDeployment().github, cli: '/path/agent-gh' } })
 const REPOSITORY = deployment.repository
 const reply = { id: 'stable-operation', channel: githubChannel(8), text: 'Done', kind: 'reply' as const }
+const waitInChild = () => ['-e', 'setTimeout(() => {}, 5000)']
 describe('account-isolated operations', () => {
   it('uses the agent account\'s GitHub CLI and preserves literal shell metacharacters in argv', async () => {
     const commands = new Commands(() => deployment, {}, new AbortController().signal); const run = vi.spyOn(commands,'run').mockResolvedValue('{}')
@@ -22,12 +24,14 @@ describe('account-isolated operations', () => {
     expect(run).toHaveBeenCalledWith('/path/agent-gh', ['api','some-path','-f','body=`whoami` $(touch x)'])
   })
   it('runs every command with its environment over the process environment, where undefined removes a variable', async () => {
-    process.env.GH_TOKEN = 'personal'
+    vi.stubEnv('DSH_SUPERAGENT_PROBE_REMOVE', 'parent')
+    vi.stubEnv('DSH_SUPERAGENT_PROBE_OVERRIDE', 'parent')
     try {
-      const output = await new Commands(() => deployment, { GH_TOKEN: undefined, DSH_SUPERAGENT_PROBE: 'agent' }, new AbortController().signal).run('env', [])
-      expect(output).toContain('DSH_SUPERAGENT_PROBE=agent')
-      expect(output).not.toContain('GH_TOKEN=')
-    } finally { delete process.env.GH_TOKEN }
+      const commands = new Commands(() => deployment, { DSH_SUPERAGENT_PROBE_REMOVE: undefined, DSH_SUPERAGENT_PROBE_OVERRIDE: 'agent' }, new AbortController().signal)
+      const output = await commands.run(process.execPath, ['-e',
+        'console.log(JSON.stringify({ removed: process.env.DSH_SUPERAGENT_PROBE_REMOVE, override: process.env.DSH_SUPERAGENT_PROBE_OVERRIDE }))'])
+      expect(JSON.parse(output)).toEqual({ override: 'agent' })
+    } finally { vi.unstubAllEnvs() }
   })
   it('refuses Feishu commands when the deployment has no Feishu bot', async () => {
     await expect(new Commands(() => testDeployment({ feishu: undefined }), {}, new AbortController().signal).lark(['im', '+chat-list'])).rejects.toThrow('The Feishu Source has no working bot CLI')
@@ -172,9 +176,10 @@ it('says how to add the bot to a chat when Feishu answers that it is not a membe
 it('names only the program and how it ended when a command prints no diagnostics, never its arguments', async () => {
   const commands = new Commands(() => deployment, {}, new AbortController().signal)
   const secret = 'secret reply text'
-  await expect(commands.run('sh', ['-c', 'exit 3', secret])).rejects.toMatchObject({ message: 'sh exited with code 3', exitCode: 3 })
-  await expect(commands.run('sh', ['-c', 'kill -9 $$', secret])).rejects.toMatchObject({ message: 'sh was stopped by SIGKILL' })
-  await expect(commands.run('/no/such/program', ['secret reply text'])).rejects.toMatchObject({ message: 'program could not run: ENOENT' })
+  await expect(commands.run(process.execPath, ['-e', 'process.exit(3)', secret])).rejects.toMatchObject({ message: `${basename(process.execPath)} exited with code 3`, exitCode: 3 })
+  // Windows can report a numeric exit status rather than a POSIX signal.
+  expect(commandError({ code: null, signal: 'SIGKILL', stderr: '', message: `Command failed: probe ${secret}` }, 'probe')).toMatchObject({ message: 'probe was stopped by SIGKILL' })
+  await expect(commands.run('/no/such/program', [secret])).rejects.toMatchObject({ message: 'program could not run: ENOENT' })
   // Timeouts kill the child with SIGTERM; Node's default error message would echo every argument.
   const timedOut = { killed: true, signal: 'SIGTERM', code: null, stderr: '',
     message: 'Command failed: /path/lark-bot im +messages-reply --markdown withdrawn' }
@@ -191,7 +196,7 @@ it('reports failures as CliError with the code the CLI names and the exit status
   const aborted = Object.assign(new Error('The operation was aborted'), { name: 'AbortError', stderr: '' })
   expect(commandError(aborted)).toBe(aborted)
   const controller = new AbortController()
-  const running = new Commands(() => deployment, {}, controller.signal).run('sleep', ['5'])
+  const running = new Commands(() => deployment, {}, controller.signal).run(process.execPath, waitInChild())
   controller.abort()
   await expect(running).rejects.toMatchObject({ name: 'AbortError' })
   const commands = new Commands(() => deployment, {}, new AbortController().signal)
@@ -202,14 +207,12 @@ it('reports failures as CliError with the code the CLI names and the exit status
 it('stops a running command when the signal of its work aborts, or the lifetime, and leaves the other work running', async () => {
   const lifetime = new AbortController(), work = new AbortController()
   const commands = new Commands(() => deployment, {}, lifetime.signal)
-  const started = Date.now()
-  const running = commands.withSignal(work.signal).run('sleep', ['5'])
+  const running = commands.withSignal(work.signal).run(process.execPath, waitInChild())
   work.abort()
-  await expect(running).rejects.toThrow()
+  await expect(running).rejects.toMatchObject({ name: 'AbortError' })
   // Only commands bound to the aborted work signal stop.
-  expect(await commands.run('echo', ['still'])).toBe('still\n')
-  const other = commands.withSignal(new AbortController().signal).run('sleep', ['5'])
+  expect(await commands.run(process.execPath, ['-e', 'process.stdout.write("still")'])).toBe('still')
+  const other = commands.withSignal(new AbortController().signal).run(process.execPath, waitInChild())
   lifetime.abort()
-  await expect(other).rejects.toThrow()
-  expect(Date.now() - started).toBeLessThan(4000)
+  await expect(other).rejects.toMatchObject({ name: 'AbortError' })
 })

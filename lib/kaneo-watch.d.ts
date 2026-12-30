@@ -1,6 +1,6 @@
 import { _t as DEFAULT_CLAIM_COLUMN, gt as DEFAULT_BASE_URL, vt as DEFAULT_PROJECT, yt as KaneoConfig } from "./intake-ilgXfm6V.js";
-import { n as SourceKind, r as SourceContext } from "./kind-B876vTuF.js";
-import { t as KaneoClient } from "./kaneo-api-BaNgAWFU.js";
+import { n as SourceKind, r as SourceContext } from "./kind-b1PIGXdI.js";
+import { t as KaneoClient } from "./kaneo-api-Bfx9nE1g.js";
 import { Context } from "@deepseek-ai/cordis";
 //#region src/sources/kaneo.d.ts
 declare const SOURCE = "kaneo";
@@ -34,9 +34,11 @@ declare function observeCards(ctx: SourceContext, config: KaneoConfig, client: K
  */
 declare function refreshThreadPages(ctx: SourceContext, config: KaneoConfig): void;
 declare function pollRound(ctx: SourceContext, config: KaneoConfig, client: KaneoClient, signal?: AbortSignal): Promise<number>;
+/** Polls until aborted; setup pending and a disabled Source pause quietly, and consecutive failures surface as source health. */
+declare function watch(ctx: SourceContext, signal: AbortSignal): Promise<void>;
 declare const name = "dsh-superagent-kaneo";
 declare const inject: string[];
 /** Registers the kind and starts the polling loop; both effects unwind on unload. */
 declare function apply(ctx: Context): void;
 //#endregion
-export { DEFAULT_BASE_URL, DEFAULT_CLAIM_COLUMN, DEFAULT_PROJECT, SOURCE, apply, inject, kaneoKind, name, observeCards, policyWorkspace, pollRound, refreshKaneoMembers, refreshThreadPages };
+export { DEFAULT_BASE_URL, DEFAULT_CLAIM_COLUMN, DEFAULT_PROJECT, SOURCE, apply, inject, kaneoKind, name, observeCards, policyWorkspace, pollRound, refreshKaneoMembers, refreshThreadPages, watch };

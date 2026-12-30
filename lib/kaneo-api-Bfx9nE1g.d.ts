@@ -66,18 +66,19 @@ declare class KaneoClient {
   private readonly base;
   /** What Kanban last said about the key's allowance, so the next request can wait instead of being refused. */
   private allowance;
+  private limitedUntil;
   /** The account behind the key, read once: it identifies the post and does not change while the process runs. */
   private account?;
   constructor(config: {
     baseUrl: string;
     apiKey: string;
-  }, fetchImpl?: KaneoFetch, wait?: (ms: number) => Promise<void>);
+  }, fetchImpl?: KaneoFetch, wait?: (ms: number, signal?: AbortSignal) => Promise<void>);
   /**
    * Waits while the key's allowance is nearly spent, so the request that would empty it is not sent at all. `RESERVE`
    * requests are left for the other consumers of the same key; a reset that has already passed needs no wait.
    */
   private throttle;
-  /** Sends one request and parses its JSON body; 429 and 5xx are retried with backoff, and a 404/403 surfaces as `KaneoError` with its status. */
+  /** Retries explicit 429s and transient reads; never repeats an ambiguous write or a malformed success response. */
   request<T>(schema: z.ZodType<T>, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, options?: RequestOptions): Promise<T>;
   /** Tasks of one board column, newest position first as Kanban returns them. */
   columnTasks(projectId: string, status: string, limit: number, options?: RequestOptions): Promise<unknown[]>;

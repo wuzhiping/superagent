@@ -14,6 +14,8 @@ export type TurnOutcome = 'completed' | 'error' | 'aborted' | 'blocked' | 'max-t
 
 /** The failure a turn reported, when it reported one. */
 export interface TurnFailure { code: string; message: string }
+/** Local observation, not a provider-wide outage diagnosis. Times are Session event milliseconds. */
+export interface RecoveryWindow { failedAt: number; recoveredAt: number; turn: number }
 
 /** What the tracker knows about one turn. */
 export interface TurnRecord {
@@ -38,10 +40,10 @@ export class TurnOutcomes {
   private readonly carried = new Map<string, number>()
   /** The turn currently running, if any. */
   private open?: number
-  /** The last turn that ended, and whether a turn ended well after it. */
+  /** The last turn that ended, and any observed failure followed by completion. */
   private last?: { turn: number; outcome: TurnOutcome }
-  /** Whether a turn ended well after the last failure. */
-  private answered = false
+  private failedAt: number | undefined
+  private recoveryWindow: RecoveryWindow | undefined
 
   /** Records that the agent claimed a message into a turn; a message of another Session is ignored. */
   claimed(deliveryId: string, turn: number): void {
@@ -79,8 +81,13 @@ export class TurnOutcomes {
     record.failure = failure
     this.turns.set(data.turn, record)
     this.last = { turn: data.turn, outcome }
-    // A turn that ended well after a failed one means the model service answers again.
-    if (outcome === 'completed') this.answered = true
+    if (failedTurn(outcome)) this.recoveryWindow = undefined
+    // An abort alone does not establish a model error. A later completion closes an observed error window.
+    if (outcome === 'error' && Number.isFinite(event.time)) this.failedAt ??= event.time
+    if (outcome === 'completed' && this.failedAt !== undefined && event.time >= this.failedAt) {
+      this.recoveryWindow = { failedAt: this.failedAt, recoveredAt: event.time, turn: data.turn }
+      this.failedAt = undefined
+    }
   }
 
   /** The turn a message was claimed in, or `undefined` when no turn claimed it yet. */
@@ -110,8 +117,8 @@ export class TurnOutcomes {
     return turn === undefined ? undefined : this.turns.get(turn)?.failure
   }
 
-  /** Whether a turn ended well after the last failure, which means the model service answers again. */
-  recovered(): boolean { return this.answered }
+  /** The most recent observed recovery, until another failed turn invalidates it. */
+  recovery(): RecoveryWindow | undefined { return this.recoveryWindow }
 
   /** Forgets a message the caller will not send again. */
   forget(deliveryId: string): void { this.carried.delete(deliveryId) }

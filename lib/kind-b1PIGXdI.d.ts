@@ -1,9 +1,10 @@
 import { B as Ticket, I as Thread, L as ThreadFact, S as ChannelRef, W as Trigger, h as SourceScope, l as OutboundMessage, m as ScopeResult, t as ReceiveResult, ut as Deployment, v as AdmissionCell, z as ThreadRef } from "./intake-ilgXfm6V.js";
 import { Context } from "@deepseek-ai/cordis";
 import { z } from "zod";
-import { DatabaseSync } from "node:sqlite";
 import { MessageId } from "@deepseek-ai/dsh-llm";
+import { DatabaseSync } from "node:sqlite";
 import { Agent } from "@deepseek-ai/dsh-agent";
+import "@deepseek-ai/dsh-session";
 //#region src/infra/commands.d.ts
 interface Tally {
   skipped: number;

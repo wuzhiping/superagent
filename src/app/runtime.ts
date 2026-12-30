@@ -29,7 +29,7 @@ import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
 import { Prompts } from './prompts.ts'
-import { Watchdog } from './watchdog.ts'
+import { droppedRequests, Watchdog } from './watchdog.ts'
 import { registerHttp, type HttpHost } from './http.ts'
 import type { LinkTarget } from './views/records.ts'
 import { candidateCard, repliedTo, sourceLink, type LinkHost } from './links.ts'
@@ -45,6 +45,7 @@ import { Sessions } from './sessions.ts'
 import { Settings } from './settings.ts'
 import { sourceContextOf, type SourceContextDeps } from './source-context.ts'
 import type { ResourceHost } from './resources.ts'
+import { loadModelCatalog } from './role-models.ts'
 import { mainTools, type MainToolsHost } from './tools/main.ts'
 import { executorTools, type ExecutorToolsHost } from './tools/executor.ts'
 import { enrichTicket, readArchive } from './narrative.ts'
@@ -56,19 +57,6 @@ import { storedConnections } from '../sources/bdd-storage.ts'
 // Source plugins interact with dsh-superagent exclusively through the `SourceHost` service interface.
 declare module '@deepseek-ai/cordis' { interface Context { orchestrator: SourceHost } }
 const now = (): string => new Date().toISOString()
-
-/**
- * The Triggers whose evaluation was recorded `unavailable` while the model service was failing: the requests an outage
- * took from the main Session. They are judged again once the model answers, instead of staying lost.
- */
-function droppedRequests (store: Store, sessions: Sessions): string[] {
-  if (!sessions.failed()) return []
-  const dropped: string[] = []
-  for (const decision of store.read.decisionsOfKinds(['unavailable'], 200)) {
-    for (const triggerId of decision.triggerIds) if (!dropped.includes(triggerId)) dropped.push(triggerId)
-  }
-  return dropped
-}
 
 /**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.
@@ -185,9 +173,9 @@ export class Runtime extends Service implements SourceHost {
         reevaluate: triggerId => engine.reevaluate(triggerId),
         redeliver: (requestId, text) => sessions.redeliver(requestId, text),
         lostRelays: () => sessions.lostRelays(),
-        droppedRequests: () => droppedRequests(store, sessions),
+        droppedRequests: window => droppedRequests(store, window),
         failing: () => sessions.failed(),
-        recovered: () => sessions.recovered(),
+        recovery: () => sessions.recovery(),
         busy: () => ctx.agents.get(masterId as SessionId)?.status === 'running',
         forget: requestId => sessions.forget(requestId),
       })
@@ -199,7 +187,8 @@ export class Runtime extends Service implements SourceHost {
         repliedTo: trigger => repliedTo({ store, sources }, trigger) })
       this.assessor = new MasterAssessor({ get engine() { return runtime.engine }, commands, get deployment() { return setup.deployment }, effects,
         settings: () => store.settings(), paused: () => this.paused(), threadContext: trigger => sources.threadContext(trigger),
-        charterAllows, duty: dutyOf, deliver: (id, text) => sessions.prompt(masterId, id, text, 'steer'), candidateCard: candidate => candidateCard(links, candidate) })
+        charterAllows, duty: dutyOf, deliver: (id, text, authorize) => sessions.prompt(masterId, id, text, 'steer', authorize),
+        candidateCard: candidate => candidateCard(links, candidate) })
       const outbox = this.outbox = new Outbox({ store, effects, sources, commands, paused: () => this.paused() })
       const { assessor, executor } = this
       const policy = () => settingsPolicy(store.settings(), sources)
@@ -249,7 +238,7 @@ export class Runtime extends Service implements SourceHost {
       return { status: 'running', detail: 'The main Session is working' }
     }
     const failure = this.sessions.lastFailure()
-    if (this.sessions.failed() && !this.sessions.recovered()) {
+    if (this.sessions.failed()) {
       return { status: 'error', detail: failure ? `The model service failed (${failure.code}): ${failure.message}` : 'The model service failed' }
     }
     return { status: 'idle', detail: 'The main Session waits for work' }
@@ -313,7 +302,7 @@ export class Runtime extends Service implements SourceHost {
       get setupProblem() { return setup.problem }, get feishuProblem() { return setup.feishuProblem },
       configured: () => setup.configured(), links: () => runtime.links(), ticketEnvironment: ticket => runtime.ticketEnvironment(ticket),
       masterStatus: () => runtime.masterStatus(),
-      checkSetup: () => { setup.check() }, requestPass: () => { passes.request() }, models: () => this.ctx.sessionController.modelCatalog() }
+      checkSetup: () => { setup.check() }, requestPass: () => { passes.request() }, models: () => loadModelCatalog(this.ctx) }
   }
   /** Idempotent stop; concurrent or repeated calls share the same shutdown promise. */
   stop(): Promise<void> { return this.stopping ??= this.shutdown() }

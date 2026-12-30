@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { expect, it, vi } from 'vitest'
 import { TurnOutcomes } from '../src/app/turn-outcomes.ts'
-import { Watchdog, type WatchdogHost } from '../src/app/watchdog.ts'
+import { Watchdog, droppedRequests as candidates, type WatchdogHost } from '../src/app/watchdog.ts'
+import { Store } from '../src/app/store.ts'
+import { HealthBoard } from '../src/infra/health.ts'
+import type { Decision, TriggerDisposition } from '../src/core/index.ts'
 
 const epoch = Date.parse('2026-09-21T08:00:00Z')
 const event = (type: string, seq: number, data: unknown): SessionEvent => ({
@@ -63,7 +69,7 @@ function host (overrides: Partial<WatchdogHost> = {}): FakeHost {
     lostRelays: () => h.lost,
     droppedRequests: (): string[] => [],
     failing: () => h.outage,
-    recovered: () => h.answered,
+    recovery: () => h.answered && !h.outage ? { failedAt: epoch, recoveredAt: epoch + 1000, turn: 2 } : undefined,
     busy: () => h.working,
     forget: vi.fn(),
     lost: [] as { requestId: string; text: string }[], redelivered: [] as string[], requeued: [] as string[],
@@ -83,7 +89,6 @@ it('sends a lost relay again when the main Session is idle', async () => {
 
 it('judges the requests an outage dropped again, once the model answers', async () => {
   const watchdogHost = host({ droppedRequests: () => ['trigger-1', 'trigger-2'] })
-  watchdogHost.outage = true
   const watchdog = new Watchdog(watchdogHost)
   await watchdog.check()
   expect(watchdogHost.requeued).toEqual(['trigger-1', 'trigger-2'])
@@ -100,7 +105,6 @@ it('waits for the model service instead of re-queuing while it is still failing'
 
 it('judges a request the outage dropped again, and does not judge it twice', async () => {
   const watchdogHost = host({ droppedRequests: () => ['trigger-1'] })
-  watchdogHost.outage = true
   const watchdog = new Watchdog(watchdogHost)
   await watchdog.check()
   await watchdog.check()
@@ -114,4 +118,82 @@ it('leaves the main Session alone while it is working', async () => {
   await watchdog.check()
   expect(watchdogHost.requeued).toEqual([])
   expect(watchdogHost.redelivered).toEqual([])
+})
+
+it.each([
+  { sequence: ['completed', 'error'], scans: 0 },
+  { sequence: ['error', 'completed'], scans: 1 },
+])('scans dropped requests only after a real failure-to-success edge: $sequence', async ({ sequence, scans }) => {
+  const turns = new TurnOutcomes()
+  const droppedRequests = vi.fn(() => ['trigger-1'])
+  const watchdogHost = host({ droppedRequests, failing: () => turns.failing(), recovery: () => turns.recovery() })
+  const watchdog = new Watchdog(watchdogHost)
+  for (const [index, kind] of sequence.entries()) {
+    turns.observe(turnStart(index * 2 + 1, index + 1))
+    turns.observe(turnEnd(index * 2 + 2, index + 1, { kind }))
+    await watchdog.check()
+  }
+  await watchdog.check()
+  expect(droppedRequests).toHaveBeenCalledTimes(scans)
+  expect(watchdogHost.requeued).toHaveLength(scans)
+  if (scans) expect(droppedRequests).toHaveBeenCalledWith({ failedAt: epoch + 2000, recoveredAt: epoch + 4000, turn: 2 })
+})
+
+it('does not parallelize a replay, even when the first delivery fails', async () => {
+  const delivery = Promise.withResolvers<void>()
+  const redeliver = vi.fn(() => delivery.promise)
+  const h = host({ redeliver })
+  h.lost.push({ requestId: 'report:1', text: 'report' })
+  const watchdog = new Watchdog(h)
+  const pending = watchdog.check()
+  await watchdog.check()
+  expect(redeliver).toHaveBeenCalledTimes(1)
+  const failed = expect(pending).rejects.toThrow('delivery failed')
+  delivery.reject(new Error('delivery failed'))
+  await failed
+  expect(h.forget).not.toHaveBeenCalled()
+  redeliver.mockResolvedValueOnce(undefined)
+  await watchdog.check()
+  expect(h.forget).toHaveBeenCalledWith('report:1')
+})
+
+it('clears watchdog health after an abort-only sequence without scanning timeouts', async () => {
+  const turns = new TurnOutcomes()
+  const health = new HealthBoard().claim('watchdog')
+  const droppedRequests = vi.fn(() => ['trigger-1'])
+  const watchdog = new Watchdog(host({ health, droppedRequests, failing: () => turns.failing(), recovery: () => turns.recovery() }))
+  turns.observe(turnEnd(1, 1, { kind: 'aborted' }))
+  await watchdog.check()
+  expect(health.get()?.state).toBe('error')
+  turns.observe(turnEnd(2, 2, { kind: 'completed' }))
+  await watchdog.check()
+  expect(health.get()?.state).toBe('ready')
+  expect(droppedRequests).not.toHaveBeenCalled()
+})
+
+it('only selects current, unresolved timeouts within the recovery window', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'superagent-watchdog-'))
+  const store = new Store(join(directory, 'watchdog.sqlite'))
+  const at = new Date(epoch + 500).toISOString()
+  const ref = { source: 'kaneo', id: '1' }, threadKey = 'kaneo:1'
+  const seed = (id: string, decision: Partial<Decision> = {}, disposition: Partial<TriggerDisposition> = {}) => {
+    if (id !== 'missing') store.triggers.save({ id, source: ref.source, threads: [ref], actor: ref, at, human: true, text: id, meta: {} })
+    store.decisions.save({ id, evalId: id, threadKey, triggerIds: [id], policyVersion: '1', at, kind: 'unavailable',
+      reason: [{ code: 'timeout' }], strength: 'explicit', ...decision })
+    store.triggers.saveDisposition(id, { fanout: [], at, decisionId: id, ...disposition })
+  }
+  try {
+    store.threads.save({ key: threadKey, ref, createdAt: at, subscriptions: [], correlated: [], pending: ['pending'], meta: {} })
+    seed('candidate')
+    seed('historic', { at: new Date(epoch - 1).toISOString() })
+    seed('late', { at: new Date(epoch + 1001).toISOString() })
+    seed('dismissed', { dismissed: true })
+    seed('policy', { reason: [{ code: 'policyChanged' }] })
+    seed('superseded', {}, { decisionId: 'newer' })
+    seed('requeued', {}, { requeued: true })
+    seed('fanout', {}, { fanout: ['ticket'] })
+    seed('missing')
+    seed('pending')
+    expect(candidates(store, { failedAt: epoch, recoveredAt: epoch + 1000, turn: 2 })).toEqual(['candidate'])
+  } finally { store.close(); rmSync(directory, { recursive: true, force: true }) }
 })

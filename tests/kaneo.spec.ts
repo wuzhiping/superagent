@@ -6,7 +6,7 @@ import type { Commands } from '../src/infra/commands.ts'
 import type { Deployment } from '../src/deployment.ts'
 import type { SourceContext } from '../src/sources/host.ts'
 import { KaneoClient, KaneoError, type KaneoFetch } from '../src/sources/kaneo-api.ts'
-import { kaneoKind, observeCards, pollRound, refreshKaneoMembers, refreshThreadPages, SOURCE } from '../src/sources/kaneo.ts'
+import { kaneoKind, observeCards, pollRound, refreshKaneoMembers, refreshThreadPages, SOURCE, watch } from '../src/sources/kaneo.ts'
 import { DEFAULT_PROJECT, KaneoConfigSchema, KaneoStoredConfigSchema, kaneoTaskUrl, watchColumnsOf, type KaneoConfig } from '../src/sources/kaneo-config.ts'
 import { kaneoText, kaneoThreadKey, kaneoTrigger, kaneoTriggerId, KaneoTaskSchema } from '../src/sources/kaneo-trigger.ts'
 import { sendKaneo } from '../src/sources/kaneo-channel.ts'
@@ -52,6 +52,29 @@ function context(cfg: KaneoConfig, options: { tickets?: Ticket[]; triggers?: Tri
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
+it('reports consecutive rate-limited polls, then resets the failure count after recovery', async () => {
+  vi.useFakeTimers()
+  const { ctx, recorded } = context(config({ pollSeconds: 100, failuresBeforeError: 2, observeUpdates: false }))
+  const limited = () => new Response('', { status: 429, headers: { 'Retry-After': '91' } })
+  const fetch = vi.fn(async () => limited()).mockImplementationOnce(async () => limited())
+    .mockImplementationOnce(async () => limited()).mockImplementationOnce(async () => board('ready', []))
+  vi.stubGlobal('fetch', fetch)
+  const controller = new AbortController()
+  const running = watch(ctx, controller.signal)
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(recorded.reports).toEqual([])
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(recorded.reports.at(-1)?.health).toMatchObject({ state: 'error' })
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(recorded.reports.at(-1)?.health).toMatchObject({ state: 'ready' })
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(recorded.reports).toHaveLength(2)
+  } finally { controller.abort(); await running }
+})
+
 describe('kaneo kind', () => {
   it('declares the FDEP board defaults and the Kaneo policy form', () => {
     const parsed = KaneoConfigSchema.parse({ apiKey: 'k' })
@@ -63,6 +86,15 @@ describe('kaneo kind', () => {
     expect(kaneoKind.channel).toBeDefined()
     expect(kaneoKind.threadContext).toBeDefined()
     expect(kaneoKind.policy?.fields[0]?.key).toBe('allowed')
+  })
+
+  it.each([
+    { stored: {}, expected: ['ready'] },
+    { stored: { watchColumns: 'to-do, ready' }, expected: ['ready'] },
+    { stored: { watchColumns: 'to-do', ingestEvents: true }, expected: [] },
+    { stored: { watchColumns: 'to-do', ingestEvents: false }, expected: ['to-do'] },
+  ])('shows only execution columns for $stored', ({ stored, expected }) => {
+    expect(kaneoKind.policy?.rows?.(stored).map(row => row.id)).toEqual(expected)
   })
 
   it('still reads a config saved before the board-hold design was removed, dropping only its fields', () => {
@@ -126,6 +158,47 @@ describe('kaneo trigger', () => {
 })
 
 describe('kaneo polling', () => {
+  it('reserves the inbox before a label exists, then receives a dispatched card once', async () => {
+    const cfg = config({ watchColumns: 'to-do,ready', observeUpdates: false })
+    const { ctx, recorded, state } = context(cfg)
+    let todo = [task('inbox1', { status: 'to-do', assigneeId: null, userId: 'creator' })]
+    let ready = [task('inbox2', { assigneeId: null, labels: [{ name: 'from:ntfy' }] })]
+    const client = new KaneoClient(cfg, stubFetch(url => url.includes('status=to-do') ? board('to-do', todo) : board('ready', ready)))
+    await pollRound(ctx, cfg, client)
+    expect(recorded.triggers).toEqual([])
+    expect(state.has(KV.kaneo.seen('inbox1'))).toBe(false)
+    expect(state.has(KV.kaneo.seen('inbox2'))).toBe(false)
+    expect(recorded.reports.at(-1)?.health).toMatchObject({ state: 'error', detail: expect.stringContaining('to-do') })
+
+    todo = []
+    ready = [task('inbox1', { labels: [{ name: 'from:ntfy' }] }),
+      task('inbox2', { labels: [{ name: 'from:ntfy' }] }), task('manual', { assigneeId: null, userId: 'creator' })]
+    await pollRound(ctx, cfg, client)
+    await pollRound(ctx, cfg, client)
+    expect(recorded.triggers.map(trigger => trigger.id)).toEqual(['inbox1', 'inbox2', 'manual'].map(kaneoTriggerId))
+  })
+
+  it('still receives from to-do when event intake is disabled', async () => {
+    const cfg = config({ ingestEvents: false, watchColumns: 'to-do', bootstrap: 'trigger', observeUpdates: false })
+    const { ctx, recorded } = context(cfg)
+    const client = new KaneoClient(cfg, stubFetch(() => board('to-do', [task('manual', { status: 'to-do' })])))
+    await pollRound(ctx, cfg, client)
+    expect(recorded.triggers.map(trigger => trigger.id)).toEqual([kaneoTriggerId('manual')])
+  })
+
+  it('does not query a reserved-only watch or consume the first execution-column scan', async () => {
+    const cfg = config({ watchColumns: 'to-do', observeUpdates: false })
+    const { ctx, recorded, state } = context(cfg)
+    const fetch = vi.fn(() => board('ready', [task('existing')]))
+    const client = new KaneoClient(cfg, stubFetch(fetch))
+    await pollRound(ctx, cfg, client)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(state.has(KV.kaneo.bootstrap)).toBe(false)
+    await pollRound(ctx, { ...cfg, watchColumns: 'ready' }, client)
+    expect(state.get(KV.kaneo.bootstrap)).toBe(true)
+    expect(recorded.triggers).toEqual([])
+  })
+
   it('skips the tasks already in the watched column on the first poll, then requests only new ones without claiming them', async () => {
     const cfg = config()
     const { ctx, recorded, state } = context(cfg)
@@ -306,6 +379,63 @@ describe('kaneo thread context', () => {
 })
 
 describe('kaneo api client', () => {
+  const limited = (after?: string) => new Response('', { status: 429, headers: after === undefined ? {} : { 'Retry-After': after } })
+
+  it.each(['7', 'Mon, 21 Sep 2026 08:00:07 GMT'])('honors Retry-After %s before the next request', async after => {
+    const start = Date.parse('2026-09-21T08:00:00Z')
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+    const fetch = vi.fn(async () => response({})).mockImplementationOnce(async () => limited(after))
+    const wait = vi.fn(async (ms: number) => { now.mockReturnValue(start + ms) })
+    try {
+      const client = new KaneoClient(config(), fetch, wait)
+      await client.request(z.unknown(), 'GET', '/task/x')
+      expect(wait.mock.calls.map(([ms]) => ms)).toEqual([7000])
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally { now.mockRestore() }
+  })
+
+  it('backs off with exponential jitter, stops at six attempts and retains a cooldown', async () => {
+    let time = Date.parse('2026-09-21T08:00:00Z')
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => time)
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const fetch = vi.fn(async () => limited())
+    const wait = vi.fn(async (ms: number) => { time += ms })
+    try {
+      const client = new KaneoClient(config(), fetch, wait)
+      await expect(client.request(z.unknown(), 'GET', '/task/x')).rejects.toMatchObject({ status: 429 })
+      expect(fetch).toHaveBeenCalledTimes(6)
+      expect(wait.mock.calls.map(([ms]) => ms)).toEqual([1500, 3000, 6000, 12000, 24000])
+      fetch.mockImplementationOnce(async () => response({}))
+      await client.request(z.unknown(), 'GET', '/task/y')
+      expect(wait.mock.calls.at(-1)?.[0]).toBe(48000)
+    } finally { now.mockRestore(); random.mockRestore() }
+  })
+
+  it('does not truncate a server cooldown and retry early, even on a later call', async () => {
+    const fetch = vi.fn(async () => limited('3600'))
+    const wait = vi.fn(async () => {})
+    const client = new KaneoClient(config(), fetch, wait)
+    await expect(client.request(z.unknown(), 'GET', '/task/x')).rejects.toMatchObject({ status: 429 })
+    await expect(client.request(z.unknown(), 'GET', '/task/y')).rejects.toMatchObject({ status: 429 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(wait).not.toHaveBeenCalled()
+  })
+
+  it('does not send another request if the caller aborts during backoff', async () => {
+    const controller = new AbortController()
+    const fetch = vi.fn(async () => limited('5'))
+    const client = new KaneoClient(config(), fetch, async () => { controller.abort() })
+    await expect(client.request(z.unknown(), 'GET', '/task/x', undefined, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not repeat an ambiguous write after a gateway failure', async () => {
+    const fetch = vi.fn(async () => response({}, 503))
+    const client = new KaneoClient(config(), fetch)
+    await expect(client.createTask('project-1', { title: 'one card' })).rejects.toMatchObject({ status: 503 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('retries a rate-limited request and returns the parsed body', async () => {
     const waits: number[] = []
     let attempts = 0
@@ -377,9 +507,11 @@ describe('kaneo api client', () => {
     expect(calls[0]).toBe('https://pl.feg.cn/api/workspace/ws-1/members')
   })
   it('surfaces the final HTTP status instead of retrying a refusal', async () => {
-    const client = new KaneoClient({ baseUrl: 'https://pl.feg.cn', apiKey: 'k' }, stubFetch(async () => response({ error: 'nope' }, 401)))
+    const fetch = vi.fn(async () => response({ error: 'nope' }, 401))
+    const client = new KaneoClient({ baseUrl: 'https://pl.feg.cn', apiKey: 'k' }, fetch)
     const failure = await client.request(z.unknown(), 'GET', '/task/x').catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(KaneoError)
+    expect(fetch).toHaveBeenCalledTimes(1)
     expect((failure as KaneoError).status).toBe(401)
   })
 })
