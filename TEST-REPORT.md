@@ -17,6 +17,7 @@
 - 修正 Kanban 工單詳情的授權文案：`addressed: 'direct'` 且來源為 Kaneo 時顯示「直接请求／Direct request」，Feishu 私訊仍顯示「私聊／Direct message」。`panel-execution.spec.tsx` 與 `locales.spec.ts` 共 **19 項通過**；候選已換裝到 3080，CUA 在 Chrome 的 #62 詳情確認顯示「直接請求」。
 - 以 CUA 在目前開啟的 Chrome 中確認「自主進化」的評估、總覽、來源、執行、清理、設定頁皆依實際資料渲染；實驗過程未按任何儲存、清理、派工或送訊按鈕。
 - 2026-12-30 14:11–14:16 以 CUA 在 3080 候選上完成 #64 完整 E2E：任務建立→Kanban `ready`→Trigger／評估接單→工單／Worker→Kanban `done` 與兩筆回寫；Worker summary `SuperAgent CUA E2E OK`，未投遞 0，總覽 problems 0（詳見第 4 節）。
+- 2026-12-30 14:30–14:39 依 `sa-tdd-rpa` v0.2.0 完成 #65 完整業務場景：10 張時間戳 CUA Chrome 截圖、`evidence.json` 與 `index.html` 位於 `tdd-rpa/20261230T063008Z_65/`；Worker summary `SuperAgent RPA E2E OK`、未投遞 0、Kanban done、總覽 problems 0；報告同步 `admin/dsh/tdd-rpa/` 並發佈 `pub_abc`（ntfy id `PVZ4ZBeg5i6c`）。
 
 ## 2. 場景覆蓋矩陣
 
@@ -33,7 +34,7 @@
 | D9 維護與清理 | `docs/010-maintenance.md` 清理頁列出什么、安全边界 | 只列已結束且仍有殘留職責；共享目錄、未結束職責與路徑越界拒絕；Session 刪除與投影快取；兩個可選項預設關閉 | `maintenance.spec.ts`、`panel-maintenance.spec.tsx`；CUA 清理頁實測 | 通過；CUA 顯示 2 個已結束職責，未執行清理 |
 | D10 部署、管理 API 與設定 | `docs/006-deployment.md` Settings、Management API、Setup checks | 同源／loopback 檢查；狀態碼與 body limit；settings 並發 revision；restart／policy sync；setup／account 檢查；agent 環境 | `http.spec.ts`、`deployment.spec.ts`、`settings.spec.ts`、`index.spec.ts`、`tools.spec.ts`、`bundle-patch.spec.ts`、`environment.spec.ts` | 第 5 組 84/85（另 1 項 store 權限位在 Windows 跳過）；`environment` 10 通過／3 項 POSIX shim 跳過；`service-script` 15 項 Windows 跳過 |
 | D11 文件、型別與資源契約 | `docs/007-architecture.md` Tests | 類別 JSDoc；模組與測試表；文件連結與衝突標記；工具 schema 與模型可讀表面；schema 11 migration、store／KV 鍵 | `class-docs.spec.ts`、`docs.spec.ts`、`model-surface.spec.ts`、`tools.spec.ts`、`migration.spec.ts`、`store.spec.ts`（除權限位外） | 第 5 組除 `store.spec` 1 項之外通過 |
-| D12 真實執行與 UI | `docs/005-panel.md`、`docs/006-deployment.md` | 實際 3080 Host、真實評估／接單／工單／Worker 回寫；Chrome UI 讀取 | 測試卡 #64 在 3080 候選的完整 E2E；#62 換裝前 E2E；#61 PM 保護；#63 候選中斷；CUA Chrome UI | #64 通過（Worker 完成、Kanban done、兩筆留言、未投遞 0）；#62 通過；#63 僅完成 intake→accept→建單；UI 正常（#64 顯示已完成） |
+| D12 真實執行與 UI | `docs/005-panel.md`、`docs/006-deployment.md` | 實際 3080 Host、真實評估／接單／工單／Worker 回寫；Chrome UI 讀取 | 測試卡 #64、#65 在 3080 候選的完整 E2E；#62 換裝前 E2E；#61 PM 保護；#63 候選中斷；CUA Chrome UI＋tdd-rpa 圖文證據 | #64、#65 通過（Worker 完成、Kanban done、兩筆留言、未投遞 0）；#65 有 10 張時間戳截圖與 HTML 報告；#62 通過；#63 僅完成 intake→accept→建單 |
 
 ## 3. 測試執行結果
 
@@ -80,6 +81,16 @@ CUA 在目前開啟的 Chrome（`127.0.0.1:3080`）執行以下唯讀業務流�
 - 06:15:26Z Worker report 為 `ready`、summary `SuperAgent CUA E2E OK`；工單 `ended/completed`、未投遞 0。CUA「已結束」清單與詳情都顯示 #64「已完成」，詳情包含「工單已結束」與已送達輸入。Kanban 卡隨後為 `done`；`GET /comment/...` 讀到兩筆留言（06:13:10Z 接受階段與 06:15:35Z 完成後），都含 `SuperAgent CUA E2E OK` 與 `dsh-superagent` 標記。
 - 最終 CUA 總覽：主 Session 空閒、待處理工單 0、到達 6／已評估 5／接單或續做 3、執行中 0/1、排隊 0、在飛職責 0、異常 0（1 個項目憲章過期）；Host Pid 121048、problems 0。本次只建立並執行這一張 #64 測試卡；工作樹無新增變更（`git status` 只有既有的未追蹤 `VIEW.html`）。Worker 權限與真實重投設定未變更；本次未做 Worker 全量工具日誌審計，Worker 憑據隔離仍是人工邊界。
 - 可重跑的 CUA／RPA SOP 已整理為 skill `sa-tdd-rpa`（`.dsh/skills/sa-tdd-rpa/SKILL.md`）；v0.2.0 起每次測試強制在 `tdd-rpa/<UTC 時間戳>_<卡號>/` 留下逐步 CUA Chrome 截圖（時間戳檔名）、`evidence.json` 與 `index.html` 圖文報告；規範與 HTML 模板在 `tdd-rpa/README.md` 與 `tdd-rpa/_template/index.html`。#64 早於此規則，未補造逐步截圖，已在 skill 的 `references/runs.md` 標註。
+
+### 2026-12-30 #65 sa-tdd-rpa v0.2.0 全流程圖文實跑
+
+- 使用者要求再用 `sa-tdd-rpa` 完成一次完整業務場景並給出改進意見；run `20261230T063008Z_65`，開始 06:30:08Z、HEAD `140ec4e`。Kaneo UI 建卡當下是登入頁（未輸入帳密），卡片操作以 REST；稍後登入後 CUA 拍到 Kaneo Done 欄。
+- 測試卡 #65 `bgsleztf81pbp9zn18meulfk` 06:30:35Z 建立、`to-do`→`ready`；ticket `d6e6de72ffa7553c3b6075c162befee4` 06:34:39.581Z accept（`explicitRouted`）、assignment startedAt 06:34:48.528Z；Kanban `ready → in-progress` 06:35:38.549Z、deliveredAt 06:35:39.702Z、readAt 06:35:43.360Z；06:36:57.253Z Worker report `ready`、summary `SuperAgent RPA E2E OK`、ticket ended/completed、未投遞 0；Kanban 兩筆留言 06:34:39.169Z、06:38:04.850Z 均含約定字串與 `dsh-superagent` 標記。
+- 首次依 v0.2.0 產出 `tdd-rpa/20261230T063008Z_65/`：`index.html`、`evidence.json`、`publish.json` 與 10 張 UTC 時間戳 CUA Chrome UI 截圖（00 baseline、01 kanban login、02 evaluation、03 execution、04 ticket running、05 delivered input、06 ended list、07 completed detail、08 kanban done、09 final overview）；`verify-run.mjs` 回報 OK。
+- CUA 全程確認：評估頁 #65 接單；執行頁執行中 1/1、排隊 0；工單詳情授權明確、Kanban 前端崗位（ux-fdep）、崗位 ux-fdep、憲章 v14、策略版本 `5cc8f4b1`、點名方式直接請求、已送達輸入 1；已結束清單與詳情「已完成」「工單已結束」；Kaneo Done 欄可見 RSI-65；最終總覽到達 8／已評估 6／接單或續做 4、執行中 0/1、排隊 0、在飛職責 0、異常 0、problems 0。
+- 使用後將 SOP 升級為 **v0.3.0**：截圖存檔前先驗證 Window title／Document 內容、Chrome 背景分頁切換與 `USER_ACTIVE` 處理、Kanban UI 登入狀態中途改變的記錄方式、無 BOM JSON 與 PowerShell 5 ANSI 讀取陷阱、`scripts/verify-run.mjs`、HTML「本跑發現的 SOP 改進」區塊；新增「每次報告完成後同步 `admin/dsh/tdd-rpa/` 並發佈 `pub_abc`」規則。誤標的總覽截圖已刪除並補拍，未留假證據。
+- 同步與發佈：`tdd-rpa/` 同步至 MinIO `admin/dsh/tdd-rpa/`；公開報告 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html`（HTTP 200、text/html）、截圖 image/png；`pub_abc` HTTP 200、ntfy id `PVZ4ZBeg5i6c`；紀錄在 `publish.json`。
+- 邊界：只建立並執行 #65 一張卡；工作樹無 Worker 變更；Worker 權限與真實重投設定未改，未做全量工具日誌審計；本次卡片流程通過不代表 Worker 憑據隔離或生產放行。
 
 **UI 文案修正與部署驗證**：先前 BF-01 的 Kanban 工單詳情把授權欄位「點名方式」顯示成「私聊」的問題已修正。`src/client/ticket.tsx` 只對 `mandate.actor.source === 'kaneo'` 且 `addressed: 'direct'` 套用新 key `addressed.kanbanDirect`（「直接请求／Direct request」）；Feishu 的 `direct` 仍用 `addressed.direct`（「私聊／Direct message」）。新增 UI 測試覆蓋中英文與兩個來源，`panel-execution`＋`locales` 19 項通過，`pnpm typecheck` 通過。
 

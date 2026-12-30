@@ -88,7 +88,7 @@ footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: cen
 <body>
 <main>
   <header class="hero">
-    <div class="eyebrow">sa-tdd-rpa · v0.2.0 · 圖文測試紀錄</div>
+    <div class="eyebrow">sa-tdd-rpa · v0.3.0 · 圖文測試紀錄</div>
     <h1>SuperAgent 全流程測試報告</h1>
     <p class="lead">[[一句話摘要：從 #__ 測試卡發起，經 Trigger／評估、工單、Worker，到 Kanban 回寫與最終狀態。]]</p>
     <div class="badges">
@@ -107,8 +107,9 @@ footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: cen
       <div><span>環境</span><strong>[[Host / DSH 版本 / Pid / HEAD]]</strong></div>
       <div><span>Worker／崗位</span><strong>[[post／worker id]]</strong></div>
       <div><span>執行時間（UTC）</span><strong>[[start → end]]</strong></div>
-      <div><span>SOP 版本</span><strong>[[sa-tdd-rpa v0.2.0]]</strong></div>
+      <div><span>SOP 版本</span><strong>[[sa-tdd-rpa v0.3.0]]</strong></div>
       <div><span>報告產生時間</span><strong>[[YYYY-MM-DDTHH:MM:SSZ]]</strong></div>
+      <div><span>公開報告</span><strong>[[PUBLIC_REPORT_URL_OR_未發佈]]</strong></div>
     </div>
     <p class="verdict"><strong>最終判定：</strong>[[寫明通過條件、實際結果；若只是部分驗證，寫明缺什麼，不要寫成功。]]</p>
   </section>
@@ -290,6 +291,15 @@ footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: cen
   </section>
 
   <section class="panel">
+    <h2>本跑發現的 SOP 改進</h2>
+    <ul>
+      <li>[[本次發現的流程缺口、誤存／誤判、已採取的修正；若沒有就寫「本次未發現需要修改的步驟」。]]</li>
+      <li>[[環境特性，例如：Chrome 分頁列不在 UIA tree、Kaneo UI 登入狀態中途改變、evidence JSON BOM 等。]]</li>
+      <li>[[verify-run.mjs 的結果，以及 MinIO 同步／pub_abc 發佈是否成功；若失敗寫明原因。]]</li>
+    </ul>
+  </section>
+
+  <section class="panel">
     <h2>邊界與未驗證事項</h2>
     <ul>
       <li>[[Kaneo UI 可用性／是否改用 REST；若 UI 不可用，說明截圖證據的限制。]]</li>
@@ -309,7 +319,7 @@ footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: cen
   </section>
 
   <footer>
-    sa-tdd-rpa · v0.2.0 · [[commit]] · 報告產生於 [[YYYY-MM-DDTHH:MM:SSZ]] · 圖片為 CUA Chrome UI 截圖，請以相對路徑開啟原圖
+    sa-tdd-rpa · v0.3.0 · [[commit]] · 報告產生於 [[YYYY-MM-DDTHH:MM:SSZ]] · 圖片為 CUA Chrome UI 截圖，請以相對路徑開啟原圖
   </footer>
 </main>
 </body>

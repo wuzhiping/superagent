@@ -18,6 +18,19 @@
 - **SOP 變更**：初版 `sa-tdd-rpa` v0.1.0 由本跑整理；證據亦記錄在 `TEST-REPORT.md` 與 `ROADMAP.md`。
 - **輸出產物**：本跑早於 v0.2.0 的圖文證據規則，沒有逐步 CUA 截圖與 `tdd-rpa/<runId>/index.html`；不得補造當時不存在的截圖。v0.2.0 起每次執行必須補齊。
 
+## 2026-12-30 — #65（sa-tdd-rpa v0.2.0 首次完整圖文 run）
+
+- **授權與環境**：使用者要求「再用 sa-tdd-rpa 完成一次完整的業務場景測試，並給出改進意見，完善它」；3080 Host、DSH `0.4.0-rc.2`、Pid `121048`、HEAD `140ec4e`；開始 UTC `2026-12-30T06:30:08Z`。
+- **輸出目錄**：`tdd-rpa/20261230T063008Z_65/`；`index.html`、`evidence.json`、10 張時間戳截圖（00 baseline、01 kanban login、02 evaluation、03 execution running、04 ticket running、05 delivered input、06 ended list、07 ticket completed、08 kanban done、09 final overview）。`verify-run.mjs` 回報 OK。
+- **卡片與測試字串**：#65 `bgsleztf81pbp9zn18meulfk`，標題 `SuperAgent RPA 完整流程自测 2026-12-30T06:30:34Z`，先 `to-do` 後 `ready`，指派前端崗位 `ux-fdep`；期望留言 `SuperAgent RPA E2E OK`；限制同安全模板。
+- **Kaneo UI**：建卡當下分頁顯示 `登录 · Kaneo`，未輸入帳密，卡片操作與狀態以 REST；稍後自行／使用者登入後 Kaneo UI 可用，於 Done 欄以 CUA 拍到 RSI-65（08）。
+- **時間線**：card createdAt 06:30:35.202Z；ticket `d6e6de72ffa7553c3b6075c162befee4` createdAt/decision 06:34:39.581Z（accept、explicitRouted）；assignment createdAt 06:34:39.591Z、startedAt 06:34:48.528Z；Kanban follow-up 06:35:38.549Z，deliveredAt 06:35:39.702Z，readAt 06:35:43.360Z；assignment endedAt 06:36:57.253Z、report `ready`／summary `SuperAgent RPA E2E OK`；ticket ended/completed、undelivered 0。
+- **Kanban 回寫**：status `done`；兩筆留言 06:34:39.169Z 與 06:38:04.850Z，內容皆含 `SuperAgent RPA E2E OK` 與 `dsh-superagent` marker。
+- **CUA／總覽**：基線到達 6／已評估 5／接單或續做 3、執行中 0/1、排隊 0、problems 0；最終到達 8／已評估 6／接單或續做 4、執行中 0/1、排隊 0、在飛職責 0、異常 0、problems 0。執行中快照見執行頁 1/1、排隊 0；詳情確認授權明確、Kanban 前端崗位、ux-fdep、憲章 v14、策略版本 `5cc8f4b1…`、點名方式直接請求、已送達輸入 1。
+- **副作用／邊界**：只建立並執行 #65 一張卡；工作樹未被 Worker 修改（既有未追蹤 `VIEW.html` 仍在）。Worker 憑據隔離未變、未做全量工具日誌審計；非 WSL POSIX runner 與真實自動重投未涉入。
+- **SOP 變更**：依本跑回饋升級為 v0.3.0（截圖內容驗證、Chrome 背景分頁／`USER_ACTIVE`、Kanban 登入狀態中途改變、無 BOM JSON、`verify-run.mjs`、HTML 改進區）。初次誤存 `01-kanban-login.png` 的總覽截圖已立即刪除並補拍；詳見 `CHANGELOG.md`。
+- **同步與發佈**：`tdd-rpa/` 同步到 MinIO `admin/dsh/tdd-rpa/`（`mc mirror --overwrite`）；公開報告 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html` 經 HTTP 200（text/html）、截圖為 image/png；以 `public-topic` 發佈 `pub_abc` HTTP 200、ntfy id `PVZ4ZBeg5i6c`；紀錄在 `tdd-rpa/20261230T063008Z_65/publish.json`。
+
 ## 後續執行模板
 
 ```markdown

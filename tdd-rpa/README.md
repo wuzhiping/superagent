@@ -57,6 +57,33 @@ YYYYMMDDTHHMMSSZ_<stage>.png
 
 HTML 必須可離線直接開啟：使用內嵌 CSS、相對圖片路徑，不引用外部 CDN 或外部字型。圖片要有說明文字，不能只貼圖。
 
+## 完成前驗證
+
+每次完成報告與證據後執行：
+
+```powershell
+node .dsh\skills\sa-tdd-rpa\scripts\verify-run.mjs tdd-rpa\<runId>
+```
+
+腳本會檢查必要截圖階段（00–07、09；08 為 UI 可用時）、截圖時間戳檔名、HTML 中每個相對連結是否存在，以及 `evidence.json` 是否為無 BOM 的可解析 JSON。
+
+截圖必須先確認當前 CUA Chrome Window title／Document 符合該階段再存檔；若誤存，立刻刪除並補拍。`evidence.json` 不要用 PowerShell 5 的 `Set-Content -Encoding UTF8`，因為它會加入 BOM。
+
+## 同步與發佈（每次完成報告後）
+
+每次通過驗證後，載入 `minio-admin` 與 `public-topic` skill 並依下列順序發佈：
+
+```powershell
+# 1) 同步整個 tdd-rpa（不要加 --remove；不刪遠端未知物件）
+mc mirror --overwrite tdd-rpa admin/dsh/tdd-rpa/
+# 2) 驗證公開報告（例：runId = 20261230T063008Z_65）
+mc stat admin/dsh/tdd-rpa/<runId>/index.html
+# 3) 用 public-topic/scripts/push.ps1 -Topic abc 發佈到 pub_abc
+```
+
+公開連結格式：`https://abc.feg.cn/share/s3/dsh/tdd-rpa/` 加相對路徑（例如 `20261230T063008Z_65/index.html`）。
+發佈訊息要包含卡號、ticket、結果摘要與公開連結；把公開連結、ntfy id／URL 或失敗錯誤寫入 `tdd-rpa/<runId>/publish.json` 與 `references/runs.md`。若同步後又改報告，重新同步 MinIO。
+
 ## 安全
 
 - 不在截圖、HTML、JSON 或檔名中放密碼、token、cookie、API key 或完整憑據路徑內容。
@@ -66,7 +93,9 @@ HTML 必須可離線直接開啟：使用內嵌 CSS、相對圖片路徑，不�
 
 ## 版本現況
 
+- **v0.3.0（2026-12-30）**：加入截圖前內容驗證、Chrome 背景分頁切換與 `USER_ACTIVE` 處理、Kanban UI 登入狀態中途改變的記錄方式、無 BOM JSON 規則與 `verify-run.mjs`；HTML 模板新增「本跑發現的 SOP 改進」區塊；每次完成報告後同步 `admin/dsh/tdd-rpa/` 並發佈到 `pub_abc`。
 - **v0.2.0（2026-12-30）** 起，每次 `sa-tdd-rpa` 測試必須留下本目錄下的逐步截圖與 HTML 圖文報告。
 - `#64` 在 v0.1.0 執行，當時只留文字證據於
   [`.dsh/skills/sa-tdd-rpa/references/runs.md`](../.dsh/skills/sa-tdd-rpa/references/runs.md)；
   它早於逐步截圖規則，沒有 `tdd-rpa/20261230..._64/` 圖片，不補造當時不存在的截圖。
+- `#65` 是 v0.2.0 的第一次完整圖文 run，證據在 `tdd-rpa/20261230T063008Z_65/`；本次使用後將 SOP 完善至 v0.3.0，並已同步到 `admin/dsh/tdd-rpa/`、發佈 `pub_abc`（ntfy id `PVZ4ZBeg5i6c`）。

@@ -1,0 +1,32 @@
+{
+  "runId": "20261230T063008Z_65",
+  "cardNumber": 65,
+  "cardId": "bgsleztf81pbp9zn18meulfk",
+  "ticketId": "d6e6de72ffa7553c3b6075c162befee4",
+  "reportUrl": "https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html",
+  "relativePath": "20261230T063008Z_65/index.html",
+  "volumeBaseUrl": "https://abc.feg.cn/share/s3/dsh/tdd-rpa/",
+  "minio": {
+    "alias": "admin",
+    "bucket": "dsh",
+    "prefix": "tdd-rpa/",
+    "reportObject": "admin/dsh/tdd-rpa/20261230T063008Z_65/index.html",
+    "verified": true,
+    "httpStatus": 200,
+    "contentType": "text/html",
+    "screenshotContentType": "image/png"
+  },
+  "ntfy": {
+    "server": "https://msn.feg.cn",
+    "topic": "pub_abc",
+    "id": "PVZ4ZBeg5i6c",
+    "httpStatus": 200,
+    "bytes": 1205,
+    "tags": [
+      "AI Agent",
+      "fire",
+      "robot"
+    ]
+  },
+  "publishedAt": "2026-12-30T06:49:18.501Z"
+}

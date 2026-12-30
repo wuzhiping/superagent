@@ -8,6 +8,16 @@
 
 每次變更要寫出來源卡號、日期、驗證方式；若改動 SKILL.md，版本號必須同步。
 
+## 0.3.0 — 2026-12-30 — 來源 #65 與使用後回饋
+
+- 截圖規則強化：存成階段檔名前先確認 CUA Chrome Window title／Document 與階段相符；第一次誤存 DSH 總覽為 `01-kanban-login.png` 時立即刪除，確認登入頁文字後補拍。完成前以 `scripts/verify-run.mjs` 自動檢查。
+- 新增 CUA 操作經驗：Chrome 分頁列可能不在 UIA tree，使用背景 `Ctrl+Tab`／`Ctrl+Shift+Tab` 並讀 Window title；遇到 `USER_ACTIVE` 不用前景輸入。Kaneo UI 登入狀態可能中途改變：建卡時登入頁留存 `01-kanban-login`，後來可用時以 Done 欄補拍 `08-kanban-done`，HTML 標明時間。
+- `evidence.json` 必須無 BOM UTF-8；記錄 PowerShell 5 `Set-Content -Encoding UTF8` 會加入 BOM、`Get-Content -Raw` 對無 BOM UTF-8 會以 ANSI 解碼使 `ConvertFrom-Json`／`JSON.parse` 失敗的實例，改用 .NET `UTF8Encoding(false)` 或 Node 讀寫。
+- 新增 `scripts/verify-run.mjs`：檢查必要截圖階段、時間戳檔名、HTML 相對連結、evidence JSON BOM／解析與憑證欄位。
+- 更新 HTML 模板（v0.3.0）與 SOP 必填內容，新增「本跑發現的 SOP 改進」區塊。
+- 新增每次測試完成報告後的強制同步與發佈：依 `minio-admin` 將 `tdd-rpa/` 同步到 `admin/dsh/tdd-rpa/`，依 `public-topic` 發佈到 `pub_abc`；公開連結為 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/` 加相對路徑，並以 `publish.json`／`references/runs.md` 記錄結果。
+- 驗證：#65 的 `verify-run.mjs` 回報 `OK 20261230T063008Z_65: index.html, 10 timestamped screenshots, evidence.json (no BOM)`；`tdd-rpa/` 同步到 MinIO `admin/dsh/tdd-rpa/`，公開報告 HTTP 200（`text/html`）、截圖 `image/png`，並發佈到 `pub_abc`（ntfy HTTP 200、id `PVZ4ZBeg5i6c`）；完整證據見 `tdd-rpa/20261230T063008Z_65/`。
+
 ## 0.2.0 — 2026-12-30 — 來源：使用者要求補充每次測試的圖文證據
 
 - 每次 `sa-tdd-rpa` 測試強制在 repo 根目錄 `tdd-rpa/<YYYYMMDDTHHMMSSZ>_<cardNumber>/` 留下：

@@ -20,15 +20,28 @@ SuperAgent 的端到端測試 SOP：把一張安全的 Kanban 測試卡，從發
   - 在每個必經階段呼叫 CUA `getScreenshot()`；把回傳的 `path` 用檔案工具複製到 `screenshots/`，不可用其他截圖方式取代 Chrome UI 畫面。
   - 截圖至少涵蓋：`00-baseline-overview`、`01-card-created`（若 Kanban UI 被登入頁擋住則存 `01-kanban-login`）、`02-evaluation-accepted`、`03-execution-running`、`04-ticket-running`、`05-delivered-input`、`06-ended-list`、`07-ticket-completed`、`09-final-overview`；若 Kanban UI 可使用，另存 `08-kanban-done`。
   - 階段編號與名稱用來讓 HTML 容易閱讀；時間戳才是檔名唯一前綴。同一秒多張截圖時在時間戳後加序號，不要省略時間戳。
+  - **存檔前先驗證內容**：只有 CUA 的 Chrome Window title／Document 文字符合該階段時，才把截圖存成該階段檔名（例：`登录 · Kaneo` 才是 `01-kanban-login`；評估頁才存 `02-evaluation-accepted`）。不符就不要建立該檔；若已誤存，立即刪除並補拍，HTML 如實記錄。
   - UI 被登入頁或其他環境限制擋住時，保留該畫面截圖與 REST 證據，並在 HTML 該步明確寫「UI 不可用原因」；不得用其他頁面冒充 Kanban 畫面。
+  - **evidence.json 必須是無 BOM 的 UTF-8 JSON**：PowerShell 5 的 `Set-Content -Encoding UTF8` 會加 BOM，且 `Get-Content -Raw` 對無 BOM UTF-8 預設以 ANSI 解碼；請改用 Node 或 `[IO.File]::ReadAllText(..., UTF8)`／`Get-Content -Encoding UTF8`。完成前用 `JSON.parse` 或 validator 確認。
 - **HTML 報告**：從 `tdd-rpa/_template/index.html` 開始，至少包含：
   1. 測試摘要（runId、卡號／ticket、環境、結論、SOP 版本）。
   2. 逐步時間線：每一步的「做了什麼／觀察到什麼／為什麼通過或失敗」，並嵌入該步 CUA 截圖（相對路徑、可點開原圖）。
   3. API 證據表與必要 JSON 摘要。
   4. 最終判定、剩餘人工邊界、已知未驗證事項。
   5. 截圖與證據檔案清單。
+  6. 「本跑發現的 SOP 改進」區段：記錄本次遇到的缺口、已採取的修正與 validator 結果。
   - 圖片必須能在不連網的情況下用相對路徑開啟；不要用外部 CDN、外部字型或只存在對話中的圖片。
-- **完成前檢查**：用檔案工具核對 `index.html` 中每個 `src`／`href` 的相對路徑都存在，並確認 `evidence.json` 不含憑據。
+- **完成前檢查**：執行 `node .dsh/skills/sa-tdd-rpa/scripts/verify-run.mjs tdd-rpa/<runId>`，它會檢查必要截圖階段、時間戳檔名、HTML 相對路徑與 `evidence.json`（UTF-8 無 BOM、可解析、不含憑證欄位）；必須回報 OK 才算完成。
+
+## 每次測試完成後：同步與發佈（強制）
+
+每次 `sa-tdd-rpa` 測試報告完成且 `verify-run.mjs` 通過後，都必須同步與發佈：
+
+1. 載入 `minio-admin` skill；確認 `mc` 與 `admin` alias 可用。將整個 `tdd-rpa/` 同步到 `admin/dsh/tdd-rpa/`，使用 `mc mirror --overwrite tdd-rpa admin/dsh/tdd-rpa/`。**不要加 `--remove`**，不要刪除遠端未知物件。
+2. 以 `mc stat admin/dsh/tdd-rpa/<runId>/index.html` 或 HTTP 檢查報告與截圖可讀。公開網址格式為 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/` 加相對路徑，例如 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html`。
+3. 載入 `public-topic` skill，使用其 `scripts/push.ps1 -Topic abc` 發佈到 `pub_abc`。正文首行 `## 標題`，內容包含卡號、ticket、結果摘要、關鍵計數與公開連結；依 skill 使用暫存 UTF-8 body／tags 檔，不要在命令行傳標題或中文 tags，發佈後刪除暫存檔。
+4. 將同步與發佈結果（公開連結、ntfy id／URL、時間，或失敗錯誤）寫入 `tdd-rpa/<runId>/publish.json` 與 `references/runs.md`；不得寫入未驗證或不存在的連結。
+5. 若同步後又修改報告檔案（例如補上發布資訊），要重新同步 MinIO，保持遠端與本地一致。
 
 ## 核心原則與安全邊界
 
@@ -92,6 +105,8 @@ $o.flow; $o.executor; $o.problems.Count
   3. 如果 Kanban 顯示登入頁，記下限制，切回原本的 DSH 分頁（用 Chrome `TabItem` 的 `SelectionItem.Select`）；不要在登入頁輸入帳密。
 - 需要從 Kanban 回到 DSH 時，切換既有 DSH 分頁，不要關閉 Kaneo 分頁或 Chrome 視窗。
 - 頁面右下的時鐘／懸浮元件不屬於驗收資料；用 `automationId="dt-page"` 範圍讀取主內容。
+- Chrome 分頁列可能不在無障礙樹中：可使用**背景** `Ctrl+Tab`／`Ctrl+Shift+Tab` 切換分頁，每次切換後讀 Window title 確認。遇到 `USER_ACTIVE`（最近有使用者輸入）不要強行使用前景鍵盤，等一會兒或改做其他唯讀步驟；不要切換到與測試無關的分頁後停留。
+- Kaneo UI 的登入狀態可能在同一次 run 中途改變：建卡時若為登入頁就保存 `01-kanban-login.png`；之後若 UI 可用，可在 Done 欄補拍 `08-kanban-done.png`。HTML 必須標明各截圖的實際取得時間與當時狀態，不能把後拍畫面說成當時畫面。
 
 ## 測試卡模板
 
@@ -201,6 +216,8 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - 刪除 OS 暫存的 args/record JSON；不要刪 Kanban 卡或留言。
 - 檢查 `git status --short` 與 `git log -1 --oneline`，確認 Worker 沒有改工作樹；若有變更，先分辨是本次助理還是 Worker 造成。
 - 用 `tdd-rpa/_template/index.html` 產生 `tdd-rpa/<runId>/index.html`，填入步驟說明、截圖、API 證據與最終判定；逐一確認圖片相對路徑存在。沒有截圖或沒有圖說就不得視為完成 sa-tdd-rpa 紀錄。
+- 執行 `node .dsh/skills/sa-tdd-rpa/scripts/verify-run.mjs tdd-rpa/<runId>`，必須回報 `OK`；失敗先修正，再把 validator 結果寫入 HTML 的「SOP 改進」區與 `references/runs.md`。
+- 完成後依「每次測試完成後：同步與發佈（強制）」同步 MinIO 到 `admin/dsh/tdd-rpa/`，發佈到 `pub_abc`，並在最終回覆提供公開連結。
 - 更新 `references/runs.md` 與 `CHANGELOG.md`（見下節），若有文件變更且使用者要求就 commit/push。
 
 ## 證據模板
@@ -238,8 +255,9 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 2. 若發現步驟錯誤、缺少檢查、環境特性或更好的等待/恢復方式，直接更新本 `SKILL.md`；不要只寫在對話裡。
 3. 在 `CHANGELOG.md` 加一筆：版本、日期、來源卡號、改了什麼、為什麼、如何驗證。版本規則由 `CHANGELOG.md` 說明。
 4. 安全邊界只能收緊或由使用者明確放寬；不要在文件裡記錄密碼、token、`.key` 或完整憑據路徑內容。
-5. 確認本次 `tdd-rpa/<runId>/index.html` 的截圖與連結都能開啟；若缺少任何必經階段的 UI 截圖，在 HTML 與 `references/runs.md` 明確列出原因，不補造圖片。
+5. 確認 `verify-run.mjs` 回報 OK、本次 `tdd-rpa/<runId>/index.html` 的截圖與連結都能開啟；若缺少任何必經階段的 UI 截圖，在 HTML 與 `references/runs.md` 明確列出原因，不補造圖片。
 6. 若 SOP 改動影響指令，更新後重讀一次 SKILL.md，確認連結檔名與版本一致；有 repo 變更且使用者要求時 commit/push。
+7. 確認本次報告已同步到 `admin/dsh/tdd-rpa/`、發佈到 `pub_abc`，且 `publish.json`／`references/runs.md` 記錄的公開連結可讀。
 
 ## 已知環境特性（從 #64 初版）
 
@@ -257,5 +275,6 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - `CHANGELOG.md`：SOP 版本與改進紀錄。
 - 根目錄 `tdd-rpa/README.md`：每次執行的輸出目錄與命名規範。
 - 根目錄 `tdd-rpa/_template/index.html`：圖文 HTML 報告模板；每跑複製到 `tdd-rpa/<runId>/index.html`。
+- `.dsh/skills/sa-tdd-rpa/scripts/verify-run.mjs`：完成前驗證本次 run 的截圖、連結與 evidence JSON。
 - 環境的 `kaneo-mcp` skill：Kaneo REST/MCP 指令與 API 文件。
 - 環境的 `computer-use` skill：CUA 能力、觀察與操作規則。

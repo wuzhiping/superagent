@@ -130,6 +130,14 @@
 - 本次只建立并执行这一张 #64 测试卡，工作树无新增变更；Worker 权限与真实重投设置未变。该 E2E 验证的是流程闭环，不构成 Worker 凭据隔离或生产放行；未进行 Worker 全量工具日志审计。
 - 本次流程已整理为可复用 skill `sa-tdd-rpa`（`.dsh/skills/sa-tdd-rpa/SKILL.md`）；v0.2.0 起每次测试强制在 `tdd-rpa/<UTC 时间戳>_<卡号>/` 留下逐步 CUA Chrome 截图（时间戳文件名）、`evidence.json` 与 `index.html` 图文报告，规范与 HTML 模板见 `tdd-rpa/README.md` 与 `tdd-rpa/_template/index.html`。#64 早于该规则，已在 skill 的 `references/runs.md` 如实标注，不补造截图。
 
+### 第二次完整 E2E #65 与 sa-tdd-rpa v0.3.0（2026-12-30）
+
+- 用户要求再用 `sa-tdd-rpa` 完成一次完整业务场景并给出改进意见；run `20261230T063008Z_65`，HEAD `140ec4e`。Kaneo UI 建卡当下为登录页（未输入凭证，操作以 REST），登录后 CUA 另拍到 Done 栏。
+- 测试卡 #65 `bgsleztf81pbp9zn18meulfk` 于 06:30:35Z 建立，`to-do → ready`；ticket `d6e6de72ffa7553c3b6075c162befee4` 06:34:39.581Z accept（`explicitRouted`）、assignment startedAt 06:34:48.528Z；Kanban `ready → in-progress` 06:35:38.549Z、deliveredAt 06:35:39.702Z、readAt 06:35:43.360Z；06:36:57.253Z Worker report `ready`、summary `SuperAgent RPA E2E OK`、ticket ended/completed、未投递 0；Kanban `done`，两笔留言 06:34:39.169Z、06:38:04.850Z 均含约定字符串与 `dsh-superagent` 标记。
+- 首次完整产出 `tdd-rpa/20261230T063008Z_65/`：`index.html`、`evidence.json`、`publish.json`、10 张 UTC 时间戳 CUA Chrome UI 截图（00–09）；`verify-run.mjs` 通过。CUA 确认最终总览到达 8/已评估 6/接单或续做 4、执行中 0/1、排队 0、在飞职责 0、异常 0、problems 0。
+- 使用后按本次缺口升级 skill 至 **v0.3.0**：截图前验证页面内容、Chrome 背景分页切换与 `USER_ACTIVE`、Kanban 登录状态中途改变、无 BOM JSON／PowerShell ANSI 读取陷阱、`verify-run.mjs`、HTML 改进区，以及每次报告完成后同步 `admin/dsh/tdd-rpa/` 并发布 `pub_abc`；误存的登录页截图已删除并补拍。
+- 同步与发布：`tdd-rpa/` 已镜像到 MinIO `admin/dsh/tdd-rpa/`；公开报告 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/20261230T063008Z_65/index.html`（HTTP 200、text/html）、截图 image/png；`pub_abc` HTTP 200、ntfy id `PVZ4ZBeg5i6c`；记录在 `publish.json`。本次只执行 #65 一张卡，Worker 凭据隔离与真实重投边界未变。
+
 ### 隔离验收交接
 
 - 启动前记录候选包 SHA-256、目标 DSH 版本、独立的绝对 `stateDir` 和测试项目。使用独立凭据配置，核对 BDD 回退不会读取生产凭据；不挂载生产状态，不启用其他生产来源。全局暂停只阻止评估、派工和外发，来源仍可记录事件，不能代替隔离。
@@ -143,4 +151,4 @@
 | 真实自动重投 | 持久化 relay budget 的本地存储与合成生产者验收通过；真实 producer 路径未接入 | 逐个真实 producer 提供可靠的未执行证据或下游幂等保障；未具备前维持关闭 |
 | Worker 凭据隔离 | CUA/PTC guard 已部署；3080 候选验证通过；Windows sandbox 读取不受限 | 凭据所有者轮换或撤销暴露凭据并提供独立 OS／容器账号与文件权限；后续未经明确授权不扩大 Worker 实测 |
 | 跨环境验收 | Windows 分组汇总 1439 通过/0 失败/26 跳过；`runtime` 93/93；`environment` 10/0/3；`service-script` 15 跳过 | 维护者提供非 WSL Linux runner，实际执行 store 权限位 1 项、environment POSIX shim 3 项、service-script 15 项及重新启用 Feishu 时的 7 项 consumer 测试 |
-| 目标运行时完整 E2E | #64 在 3080 当前候选完整通过：评估接受、Worker `ready`、summary `SuperAgent CUA E2E OK`、工单 completed、未投递 0、Kanban `done` 与两笔留言；CUA 已确认 UI（详见上节） | 无额外 E2E 阻塞；正式生产放行仍受 Worker 凭据边界约束 |
+| 目标运行时完整 E2E | #64、#65 在 3080 当前候选完整通过（#65 另有 10 张 CUA 截图、evidence/HTML 与 MinIO／pub_abc 发布记录）；评估接受、Worker `ready`、summary 相符、工单 completed、未投递 0、Kanban `done` 与两笔留言 | 无额外 E2E 阻塞；正式生产放行仍受 Worker 凭据边界约束 |
