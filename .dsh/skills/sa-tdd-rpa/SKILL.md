@@ -11,6 +11,8 @@ SuperAgent 的端到端測試 SOP：把一張安全的 Kanban 測試卡，從發
 
 每次執行 `sa-tdd-rpa` 都必須在 repo 根目錄的 `tdd-rpa/` 留下完整圖文紀錄，不能只在對話或 `runs.md` 寫文字。
 
+`tdd-rpa/` 是本機與 MinIO 發佈用的產物目錄，**不進 Git**（`.gitignore` 已排除）；Git 只追蹤 skill、程式碼與必要說明文件，報告與截圖以同步到 `admin/dsh/tdd-rpa/` 的版本為準。
+
 - **執行目錄**：`tdd-rpa/<YYYYMMDDTHHMMSSZ>_<cardNumber>/`，時間戳取測試開始的 UTC 時間，例如 `tdd-rpa/20261230T061138Z_64/`。
 - **必要檔案**：
   - `index.html`：自包含的圖文測試報告（見下方「HTML 報告」）。
@@ -218,7 +220,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - 用 `tdd-rpa/_template/index.html` 產生 `tdd-rpa/<runId>/index.html`，填入步驟說明、截圖、API 證據與最終判定；逐一確認圖片相對路徑存在。沒有截圖或沒有圖說就不得視為完成 sa-tdd-rpa 紀錄。
 - 執行 `node .dsh/skills/sa-tdd-rpa/scripts/verify-run.mjs tdd-rpa/<runId>`，必須回報 `OK`；失敗先修正，再把 validator 結果寫入 HTML 的「SOP 改進」區與 `references/runs.md`。
 - 完成後依「每次測試完成後：同步與發佈（強制）」同步 MinIO 到 `admin/dsh/tdd-rpa/`，發佈到 `pub_abc`，並在最終回覆提供公開連結。
-- 更新 `references/runs.md` 與 `CHANGELOG.md`（見下節），若有文件變更且使用者要求就 commit/push。
+- 更新 `references/runs.md` 與 `CHANGELOG.md`（見下節）；有非 `tdd-rpa/` 的 repo 變更且使用者要求時才 commit/push，不要把 `tdd-rpa/` 加入 Git 索引。
 
 ## 證據模板
 
@@ -256,7 +258,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 3. 在 `CHANGELOG.md` 加一筆：版本、日期、來源卡號、改了什麼、為什麼、如何驗證。版本規則由 `CHANGELOG.md` 說明。
 4. 安全邊界只能收緊或由使用者明確放寬；不要在文件裡記錄密碼、token、`.key` 或完整憑據路徑內容。
 5. 確認 `verify-run.mjs` 回報 OK、本次 `tdd-rpa/<runId>/index.html` 的截圖與連結都能開啟；若缺少任何必經階段的 UI 截圖，在 HTML 與 `references/runs.md` 明確列出原因，不補造圖片。
-6. 若 SOP 改動影響指令，更新後重讀一次 SKILL.md，確認連結檔名與版本一致；有 repo 變更且使用者要求時 commit/push。
+6. 若 SOP 改動影響指令，更新後重讀一次 SKILL.md，確認連結檔名與版本一致；有非 `tdd-rpa/` 的 repo 變更且使用者要求時 commit/push；`tdd-rpa/` 永遠由 `.gitignore` 排除。
 7. 確認本次報告已同步到 `admin/dsh/tdd-rpa/`、發佈到 `pub_abc`，且 `publish.json`／`references/runs.md` 記錄的公開連結可讀。
 
 ## 已知環境特性（從 #64 初版）

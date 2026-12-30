@@ -16,6 +16,7 @@
 - 新增 `scripts/verify-run.mjs`：檢查必要截圖階段、時間戳檔名、HTML 相對連結、evidence JSON BOM／解析與憑證欄位。
 - 更新 HTML 模板（v0.3.0）與 SOP 必填內容，新增「本跑發現的 SOP 改進」區塊。
 - 新增每次測試完成報告後的強制同步與發佈：依 `minio-admin` 將 `tdd-rpa/` 同步到 `admin/dsh/tdd-rpa/`，依 `public-topic` 發佈到 `pub_abc`；公開連結為 `https://abc.feg.cn/share/s3/dsh/tdd-rpa/` 加相對路徑，並以 `publish.json`／`references/runs.md` 記錄結果。
+- `tdd-rpa/` 為本機與 MinIO 發佈產物，不進 Git；`.gitignore` 排除 `tdd-rpa/`，Git 只追蹤 skill、程式碼與必要說明文件。
 - 驗證：#65 的 `verify-run.mjs` 回報 `OK 20261230T063008Z_65: index.html, 10 timestamped screenshots, evidence.json (no BOM)`；`tdd-rpa/` 同步到 MinIO `admin/dsh/tdd-rpa/`，公開報告 HTTP 200（`text/html`）、截圖 `image/png`，並發佈到 `pub_abc`（ntfy HTTP 200、id `PVZ4ZBeg5i6c`）；完整證據見 `tdd-rpa/20261230T063008Z_65/`。
 
 ## 0.2.0 — 2026-12-30 — 來源：使用者要求補充每次測試的圖文證據
