@@ -9,7 +9,7 @@
 | 凭据 | Git 基线 `69ef14a` 跟踪两个疑似凭据路径。 | 未读内容，未验证有效性或撤销状态。 |
 | 入库 | 源码先在 `to-do` 创建未指派卡，再贴来源标签；单靠标签不能挡住这个窗口。`requiredLabels` 按完整标签名匹配。 | 旧线上 `watchColumns=to-do`、`ingestEvents=true` 仅是历史快照；未重验。 |
 | 恢复 | 合成事件接真实追踪器和看门狗：先成功再失败误重排 1 次，冷启动先失败再成功漏重排。 | 不是生产事件；没有验证长故障、重启或无消息唤醒情形。 |
-| 测试和运行时 | 上轮定向 4 个文件、381 项通过。开发依赖与运行版本不是同一套；仓库带构建产物。 | 历史全量失败数不是本轮数据；定向全绿不代表目标运行时兼容。 |
+| 测试和运行时 | 设计场景矩阵见 `TEST-REPORT.md`：80/83 个测试文件，五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过；`runtime` 长 timeout 93/93 通过，`environment` 8 通过/5 失败，`service-script` 未执行。开发依赖与运行版本不是同一套；仓库带构建产物。 | 仍缺非 WSL Linux runner；`store` 的 POSIX 权限与 `environment` 的 POSIX shell/PATH 差异未解；Windows 依需求停用 Feishu event consumer。 |
 | 管理面和并发 | 本地去重不构成跨 Host 排他；同一张卡只有分别满足两台准入时才可能双跑。Gitea 当前启动路径只检查宪章。 | 旧管理 API 观测不是当前鉴权结论；未做真双 Host 验证，未测线上发现时延。 |
 
 ## 阶段与退出门槛
@@ -71,8 +71,8 @@
 ### 跨平台回归交接
 
 - 本机服务脚本和对应测试与 `b8ff221` 无差异；Git Bash 仍使用 Windows Node，本机也没有可用的本地 Linux 容器引擎。服务脚本套件依赖 Python 3 的 `fcntl` 和 POSIX 进程信号，本轮未执行；不使用 WSL。
-- 先在获准的非 WSL Linux runner 上准备两个完整的隔离工作树（基线 `b8ff221` 和待验候选源码），记录 OS、Node、pnpm、Python 3、依赖来源及两份源码标识。现有锁文件只有 `@deepseek-ai/cordis-plugin-include` 和 `@deepseek-ai/dsh-http-proxy` 的 peer 声明，没有锁定这两个包的实际解析项。由维护者核准依赖来源及兼容版本，再分别确认它们能从 Cordis 和 DSH subprocess 的包路径解析；本轮未安装或替换依赖。
-- 本机已安装的 DSH `0.4.0-rc.2` 带有 `cordis-plugin-include@1.3.0` 和 `dsh-http-proxy@0.4.0-rc.2`。只在单次测试进程以 `NODE_PATH` 指向它们时，前者使测试夹具因不识别 `!!js` YAML 标签失败，后者仍无法由项目旧版 ESM `dsh-subprocess` 解析。因此这两个包不能替代锁档定义的开发依赖，也不构成全量回归通过。
+- 先在获准的非 WSL Linux runner 上准备两个完整的隔离工作树（基线 `b8ff221` 和待验候选源码），记录 OS、Node、pnpm、Python 3、依赖来源及两份源码标识。此前锁文件只有两个 peer 声明；本轮已将 `@deepseek-ai/cordis-plugin-include@1.0.10-alpha.1` 与 `@deepseek-ai/dsh-http-proxy@0.2.1-alpha.2` 加入 `dev/package.json`、更新锁档并安装。`tests/bundle-patch.spec.ts` 2/2 通过（修正 S3 行与主 Session web/todo 的过时断言）；`tests/environment.spec.ts` 8 通过、5 失败，剩余均为 Windows 上 POSIX shell/PATH/git 路径期待，仍需非 WSL Linux runner。
+- 旧版测试曾用本机 DSH 0.4 的 `cordis-plugin-include@1.3.0`／`dsh-http-proxy@0.4.0-rc.2` 临时替代并失败；该历史结果说明不能用较新包替代锁定版本，现已改用上一条锁定版本。`tests/runtime.spec.ts` 修正过时平台期待后（24 项 `WORK_TOOLS`、主 Session `pwsh`/`bash`、gitconfig 引号、PATH `delimiter`），先由 82 通过/11 失败改善为 91 通过/2 失败；进一步发现单测继承测试 Host 的 `DSH_HOME`，使 `storedConnections.warm` 读取操作者真实 `.credentials.yaml` 并逐服务尝试 storage 网络（每服务最长 8 秒），造成 beforeEach 偶发 timeout 与级联重复注册。加入 `tests/setup.ts` 凭据隔离后，在 30 秒测试／40 秒 hook timeout 下完整执行为 **93/93 通过**，不再读取真实凭据或发起 storage 请求；跨环境验收仍需非 WSL Linux runner。
 - 在两份工作树以同一工具链先运行 `pnpm --dir dev run test tests/service-script.spec.ts tests/bundle-patch.spec.ts`，再运行 `pnpm test`。只使用测试夹具，不挂载实机配置、状态或凭据，不直接调用服务管理脚本。保存失败用例名、错误和启动超时；只有输入与环境可比，才能区分环境问题、基线已有失败和候选新增回归。
 
 ## 实际 Web Host 的运行验证
@@ -106,9 +106,18 @@
 ### Worker 程序工具 guard 硬化与新候选
 
 - 根因不只提示词：CUA 提供者在每个 Agent 的私有 scope 动态注册 `cua_run_code`，这些注册在本机 scope 的 `cua`/`cua_run_code` 与 PTC `run_code` 虽不在 `WORK_TOOLS`，却不受 `tools.restrict()` 遮罩。于是在 `workOnly()` 的执行 guard 中，对 live ticket 明确拒绝这三个程序工具；保留 `read`/`bash`/`pwsh` 等工作工具与 `orchestrator_*`、subagent 工具，ticket ended 时仍拒绝全部，并让 worker subagent 共用同一 guard。
-- 新增自包含 runtime 测试 `denies an Executor Session the profile's dynamic program tools...`，断言三个程序工具被拒、工作及 orchestration 工具允许、worker 与 subagent 的 ended 行为不变；定向运行该测试 1 项通过，`pnpm typecheck` 通过。完整 `tests/runtime.spec.ts` 运行 82 passed / 11 failed；失败包括 Windows 下 `bash`/`pwsh` 与 git config 路径期待、随后 hook timeout、重复 Source kind 注册及两项 subagent 允许清单顺序敏感断言；新增 guard 测试通过，但全量 runtime 未通过。
+- 新增自包含 runtime 测试 `denies an Executor Session the profile's dynamic program tools...`，断言三个程序工具被拒、工作及 orchestration 工具允许、worker 与 subagent 的 ended 行为不变；定向运行该测试 1 项通过，`pnpm typecheck` 通过。当时完整 `tests/runtime.spec.ts` 为 82 通过、11 失败（Windows 平台/顺序期待、hook timeout、重复 Source kind 及 subagent allowlist 过时期待）；新增 guard 测试通过，后续已修正过时期待，见下节。
 - 在隔离目录重建含 guard 的新离线候选：53 文件、438557 bytes、SHA-256 `5FDE12C75ACD1B308A2FD4B2ED5642568806AF8B7F60D2AD994E87BDBD438BD0`；解包后语法与七个入口导入通过，并确认构建含 guard 文案。将当前候选 `lib`（29 文件）备份至 `C:\Users\shawoo\AppData\Local\Temp\superagent-guard-live-a4159bc16b39417f8eb411b4387ca7b0\previous-lib` 后整目录换装新候选；`set_bundle` 热重载返回 applied、changed=false，3080 Pid 121048 未重启，runtime/Kaneo 均 ready、load 0、总览无问题。
 - 此 guard 只阻止 CUA/PTC 动态程序入口，不阻止 Worker 以 `read`、`pwsh`/`bash` 读取凭据文件，也没有改变 `danger-full-access` 权限设置；Worker 凭据隔离与轮换仍需要凭据所有者手工处置。未再触发 worker 试验来验证运行中 guard 拒绝（按权限边界停止扩测），新候选上的 guard 行为由本地测试与构建检查覆盖。
+- 进一步确认 DSH sandbox 语义：`read-only`／`workspace-write` 只限制文件写入，Windows ACL runner 明确允许未受限读取；把 Worker 从 `danger-full-access` 降级不能阻止读取 `.credentials.yaml`，还会限制 worker 的工作目录外写入。因此没有做这个无法兑现隔离承诺的权限切换；需要独立的 OS/容器隔离，或让凭据不出现在 Worker 可见文件系统，属于人工安全设计。
+
+### 场景测试补证与 Kanban 文案修正（2026-12-30）
+
+- 依 `docs/001`–`docs/010` 编排五组场景并补跑遗漏套件，覆盖 80/83 个测试文件；五组＋补跑 1344 项中 1336 通过、1 失败、7 跳过。唯一失败是 `store.spec.ts` 在 Windows 不套用 POSIX `0700`/`0600` 权限位。`runtime.spec.ts` 修正过时平台期待并隔离凭据后为 93/93 通过；`environment.spec.ts` 为 8 通过、5 失败；`service-script.spec.ts` 因无非 WSL POSIX 环境未执行。详见 `TEST-REPORT.md`。
+- 单元测试凭据隔离：新增 `tests/setup.ts` 并经 `vitest.config.ts` 的 `setupFiles` 在每档测试开始把 `DSH_CREDENTIALS_PATH` 指向暂存目录中不存在的文件，`afterAll` 清理目录。`storedConnections.warm` 因而立即返回 credential failure，不读操作者真实凭据、也不向 storage host 发送 masked key。`runtime.spec.ts` 重跑 93/93 通过；另 9 个相关测试档（`model-surface`、`settings`、`health`、`tools`、`outbox`、`followups`、`queue`、`runtime-concurrency`、`bdd-storage`）共 130/130 通过。该隔离只用于单元测试，不改变 Worker 运行时凭据边界。
+- 依用户要求，`tests/sources.spec.ts` 的 Feishu event consumer 在 Windows 以 `describe.skipIf` 停用（该档 64 通过、7 跳过）；Feishu 源码与其他测试保留，`cordis.patch.yml` 原本已把 `dsh-superagent-feishu` 设为 `disabled: true`。不把停用测试计为通过，仍保留非 Windows POSIX 复验条件。
+- CUA/Chrome 完整业务流程脚本确认 #62 详情正确，但发现 Kanban `addressed: 'direct'` 被显示为「私聊」。修正为只有 `mandate.actor.source === 'kaneo'` 使用新 key `addressed.kanbanDirect`（「直接请求／Direct request」）；Feishu direct 保留「私聊／Direct message」。新增中英文来源区分测试，`panel-execution` 与 `locales` 19 项通过，`pnpm typecheck` 通过。
+- 从当前工作树在隔离目录重建 `lib`（29 个文件、1,487,656 bytes），JavaScript 语法与关键文案/guard 检查通过。将含 guard 的现有 `lib` 备份至 `C:\Users\shawoo\AppData\Local\Temp\superagent-ui-live-26b07148b35d4f2ba71db66241adda71\previous-lib` 后整目录换装；`lib/client.js` SHA-256 `D1BA41C8F32BFDADB9826FC4AAF9E2A1A7DC265E35E59795D015534D32EC6E71`、`lib/index.js` SHA-256 `618B9E6739F94719324297E9FDF2AD43D17C4FBE1ABEC3F66CFD3C88392A8A94`。`set_bundle` 返回 applied、changed=false，3080 Pid 121048 未重启，总览 problems 0、四个来源 ready。CUA 刷新 Chrome 后回到 DSH 首页，再从侧栏重开「自主进化」；#62 详情显示「点名方式：直接请求」，Chrome 保持开启，未按保存、派工、清理或送讯。
 
 ### 隔离验收交接
 

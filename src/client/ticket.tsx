@@ -70,7 +70,9 @@ function MandateDetails({ ticket, actor }: { ticket: TicketPageView; actor: stri
   const { mandate, decision } = ticket
   const fact = (item: TicketPageView['basis']['facts'][number]): string => {
     if (item.name === 'legacyAuthority') return valueLabel(t, 'legacy', item.value)
-    if (item.name === 'mode' || item.name === 'addressed') return valueLabel(t, item.name, item.value)
+    if (item.name === 'mode' || item.name === 'addressed')
+      return item.name === 'addressed' && item.value === 'direct' && mandate.actor.source === 'kaneo'
+        ? t('addressed.kanbanDirect') : valueLabel(t, item.name, item.value)
     if (item.name === 'admission') return valueLabel(t, 'admissionCell', item.value)
     if (item.name === 'rules') return item.value.map(rule => rule.name).join(t('listSeparator'))
     return item.name === 'sender' ? item.value : t('yes')

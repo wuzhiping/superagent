@@ -196,6 +196,24 @@ it('gives a Ticket a bot\'s message started its basis, marks a Thread it follows
   expect(text()).toContain('Handed back for an Eval: Asks for a new page')
 })
 
+it('calls a Kanban card a direct request, while a Feishu direct message keeps its own label', async () => {
+  const t1 = server.ticketDetails.t1!
+  const facts = () => all('.dt-kv > div').map(row => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
+  const directBasis = { basis: { facts: [{ name: 'addressed' as const, value: 'direct' as const }], legacy: false },
+    mandate: { ...t1.mandate, basis: { ...t1.mandate.basis, addressed: 'direct' as const } } }
+  server.ticketDetails.t1 = { ...t1, ...directBasis, mandate: { ...directBasis.mandate, actor: { ...t1.mandate.actor, source: 'kaneo' } } }
+  at({ page: 'execution', id: 't1' })
+  await mount()
+  expect(facts()).toContainEqual([zh['basis.addressed'], zh['addressed.kanbanDirect']])
+  await remount(en)
+  expect(facts()).toContainEqual([en['basis.addressed'], en['addressed.kanbanDirect']])
+  server.ticketDetails.t1 = { ...t1, ...directBasis }
+  await remount(en)
+  expect(facts()).toContainEqual([en['basis.addressed'], en['addressed.direct']])
+  await remount()
+  expect(facts()).toContainEqual([zh['basis.addressed'], zh['addressed.direct']])
+})
+
 it('words an ended Ticket by its outcome, on its row and its page, with a person\'s reason after it', async () => {
   const fields = { id: 't3', title: '已合并的工单', state: 'ended' as const, actions: { retry: false, stop: false },
     ended: { at: '2026-09-21T00:00:00Z', by: 'executor' as const, outcome: 'merged' as const } }
