@@ -7,6 +7,29 @@ description: SuperAgent 全流程測試 SOP（TDD + RPA）。用 CUA 在 3080／
 
 SuperAgent 的端到端測試 SOP：把一張安全的 Kanban 測試卡，從發起一路追到 Worker 完成、回寫、清理前狀態，並留下可重跑的證據。
 
+## 每次測試的輸出（強制）
+
+每次執行 `sa-tdd-rpa` 都必須在 repo 根目錄的 `tdd-rpa/` 留下完整圖文紀錄，不能只在對話或 `runs.md` 寫文字。
+
+- **執行目錄**：`tdd-rpa/<YYYYMMDDTHHMMSSZ>_<cardNumber>/`，時間戳取測試開始的 UTC 時間，例如 `tdd-rpa/20261230T061138Z_64/`。
+- **必要檔案**：
+  - `index.html`：自包含的圖文測試報告（見下方「HTML 報告」）。
+  - `screenshots/`：每一步的 CUA Chrome UI 截圖；檔名一律以實際截圖時間的 UTC 時間戳開頭，例如 `20261230T061355Z_02-evaluation-accepted.png`。
+  - `evidence.json`：Host／Kaneo REST 的關鍵回應摘要（overview、decision、ticket、assignment、inputs、Kanban task、comments）；不要放 token、密碼、cookie 或完整憑據值。
+- **截圖規則**：
+  - 在每個必經階段呼叫 CUA `getScreenshot()`；把回傳的 `path` 用檔案工具複製到 `screenshots/`，不可用其他截圖方式取代 Chrome UI 畫面。
+  - 截圖至少涵蓋：`00-baseline-overview`、`01-card-created`（若 Kanban UI 被登入頁擋住則存 `01-kanban-login`）、`02-evaluation-accepted`、`03-execution-running`、`04-ticket-running`、`05-delivered-input`、`06-ended-list`、`07-ticket-completed`、`09-final-overview`；若 Kanban UI 可使用，另存 `08-kanban-done`。
+  - 階段編號與名稱用來讓 HTML 容易閱讀；時間戳才是檔名唯一前綴。同一秒多張截圖時在時間戳後加序號，不要省略時間戳。
+  - UI 被登入頁或其他環境限制擋住時，保留該畫面截圖與 REST 證據，並在 HTML 該步明確寫「UI 不可用原因」；不得用其他頁面冒充 Kanban 畫面。
+- **HTML 報告**：從 `tdd-rpa/_template/index.html` 開始，至少包含：
+  1. 測試摘要（runId、卡號／ticket、環境、結論、SOP 版本）。
+  2. 逐步時間線：每一步的「做了什麼／觀察到什麼／為什麼通過或失敗」，並嵌入該步 CUA 截圖（相對路徑、可點開原圖）。
+  3. API 證據表與必要 JSON 摘要。
+  4. 最終判定、剩餘人工邊界、已知未驗證事項。
+  5. 截圖與證據檔案清單。
+  - 圖片必須能在不連網的情況下用相對路徑開啟；不要用外部 CDN、外部字型或只存在對話中的圖片。
+- **完成前檢查**：用檔案工具核對 `index.html` 中每個 `src`／`href` 的相對路徑都存在，並確認 `evidence.json` 不含憑據。
+
 ## 核心原則與安全邊界
 
 - **只在測試環境操作**。預設為 `http://127.0.0.1:3080` 的測試 Host；不要改生產設定或連接到其他項目。
@@ -19,7 +42,7 @@ SuperAgent 的端到端測試 SOP：把一張安全的 Kanban 測試卡，從發
 
 ## Preflight
 
-開始前先記錄現況；任何一項不符就先停下來報告。
+開始前先記錄現況；任何一項不符就先停下來報告。先記下開始的 UTC 時間，取得卡號後立即建立 `tdd-rpa/<runId>/screenshots/`（見「每次測試的輸出」）。
 
 1. 倉庫：`git log -1 --oneline`、`git status --short`，記錄 HEAD 與既有未追蹤檔案；不要提交或刪除自動化以外的檔案。
 2. Host：以 PowerShell `curl.exe --noproxy '*'` 讀管理 API（見下節）；確認 `overview.problems=[]`、執行器 `running=0`、`queued=0`。
@@ -27,6 +50,7 @@ SuperAgent 的端到端測試 SOP：把一張安全的 Kanban 測試卡，從發
 4. 看板：`Superagent` 測試專案有獨立 `ready` 欄位；`to-do` 為未監聽的準備欄；`done` 為完成欄。不要只看 `to-do` 是否有卡。
 5. 政策：測試 Worker 必須在允許名單（本環境以 `ux-fdep` 前端崗位為基準；實際以設定頁/API 為準）。Worker 不在名單時不要自行改政策，先報告。
 6. 取得 Chrome 視窗並載入 `computer-use` skill，確認 `getCapabilities()` 可用；使用 CUA 前先 `getAccessibilityTree()`。
+7. 輸出目錄：取得卡號後建立 `tdd-rpa/<YYYYMMDDTHHMMSSZ>_<cardNumber>/screenshots/`；確認可以寫入截圖，並準備 `evidence.json`。
 
 ### 本機測試環境預設（以實際 preflight 為準）
 
@@ -101,6 +125,7 @@ SuperAgent CUA E2E OK
 - CUA 總覽記錄：主 Session 狀態、待處理工單、24 小時「到達／已評估／接單或續做」、執行器「執行中／排隊」、在飛職責／異常。
 - API `overview` 記錄 `flow` 與 `executor`，作為後續 delta 對照。
 - 例：#64 基線為到達 4／已評估 4／接單或續做 2、執行中 0/1、排隊 0。
+- **截圖**：`screenshots/<YYYYMMDDTHHMMSSZ>_00-baseline-overview.png`（CUA 總覽畫面）；把實際時間戳與 API 摘要寫入 `evidence.json`。若基線畫面在建立卡前已拍，稍後放入同一次 run 的 `screenshots/`。
 
 ### 1. 建立測試卡
 
@@ -121,6 +146,8 @@ Remove-Item -LiteralPath $tmp -Force
 
 記錄回應中的 `id`、`number`、`status`（欄位名可能因版本略有差異，以實際回應為準）。
 
+**截圖**：建立卡後若 Kanban UI 可用，存 `screenshots/<YYYYMMDDTHHMMSSZ>_01-card-created.png`；若 Kanban 顯示登入頁，存 `..._01-kanban-login.png`，並在 HTML 記錄「Kaneo UI 不可用，卡片建立／移列用 REST」。
+
 **指派陷阱（本測試環境已觀察）：**`POST /task/<project>` 的 `userId` 可能被忽略，回應的 `assigneeId` 為空。建立後一定補呼叫：
 
 ```powershell
@@ -136,6 +163,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 2. 只讀輪詢 `/orchestrator/api/overview`，每 8–10 秒一次，最多約 2–3 分鐘；等待 `received/judged/accepted` 增加且 `evaluating` 回到 0。此外，每隔 30 秒以上才重新讀一次 Kaneo，避免共用 API key 限流；不要平行跑多個 CLI。
 3. CUA 切「評估」頁，看最新一筆是否為新卡、決策是否為「接單」，並記錄理由與時間。例：#64 顯示「接單／名單裡的人明確請求，由主 Session 接單」。
 4. 注意：Kanban 卡被自動改成 `in-progress` 時會產生 **follow-up 輸入**，因此 `received`（Trigger 數）可能比 `judged`（評估數）多。不要假設每個 Trigger 都會多一筆評估；以工單與送達輸入為準。
+5. **截圖**：CUA 評估頁顯示新卡「接單」時，存 `..._02-evaluation-accepted.png`，同時把 decision、reason、時間寫入 `evidence.json`。
 
 ### 3. 確認工單與 Worker 啟動
 
@@ -143,12 +171,14 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - 打開新卡詳情，記錄：狀態（應含「執行中」）、授權（應為「明確」）、來源（`Kanban 看板 · 前端崗位（ux-fdep）` 類）、崗位、憲章版本、決策、範圍、點名方式（`直接請求`）、策略版本、訂閱線程數。
 - 用 Host API 取得 ticket id（`tickets?state=open` 的 `items[].id` 或詳情連結）並記錄 `sessionId`、`assignments[].startedAt`、`undelivered`。
 - 若沒有產生工單、執行器一直排隊、或授權不是預期值：停止流程，保存狀態與錯誤，不要改成繞過政策。
+- **截圖**：執行頁存 `..._03-execution-running.png`，工單詳情存 `..._04-ticket-running.png`；`evidence.json` 記錄 ticket id、assignment、政策版本與時間。
 
 ### 4. 觀察執行中同步
 
 - 工單執行時，Kanban 卡可能從 `ready` 被移到 `in-progress`，這個更新會成為第二筆輸入送給 Worker。
 - 等待時可輪詢 `/orchestrator/api/tickets/<TICKET_ID>`，每 10 秒一次；記錄 `assignments[].state`、`inputs[].delivered`、`inputs[].readAt`、`summary`。
 - 在 CUA 詳情展開「已送達的輸入」，確認更新事件與「已送達」標記。例：#64 於 06:14:02Z 移到 `in-progress`，06:14:04Z delivered，06:14:06Z read。
+- **截圖**：展開「已送達的輸入」後存 `..._05-delivered-input.png`，並記錄 delivered／read 時間。
 
 ### 5. 等待 Worker 完成與回寫
 
@@ -161,6 +191,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - Kanban 回寫可能比工單結束晚幾秒（#64 約 9 秒）；等待並重讀 `/task/<CARD_ID>`，確認 `status=done` 才宣稱完成。
 - 讀 `/comment/<CARD_ID>`，確認留言內容與 `dsh-superagent` 標記。例：#64 有兩筆（接受階段 06:13:10Z、完成後 06:15:35Z），皆包含 `SuperAgent CUA E2E OK`。
 - CUA：回「執行」清單，切「已結束」，開新卡詳情；確認清單與詳情皆「已完成」、「工單已結束」，查看已送達輸入。最後回「總覽」記錄完成後數字。
+- **截圖**：已結束清單存 `..._06-ended-list.png`，完成詳情存 `..._07-ticket-completed.png`；若 Kanban UI 可用且卡為 `done`，存 `..._08-kanban-done.png`。最後存 `..._09-final-overview.png`。
 
 ### 6. 收尾與證據
 
@@ -169,6 +200,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 - 不要關閉使用者的 Chrome；把視窗留在可辨識的結果頁（通常「執行 → 已結束 → 新卡詳情」或「總覽」）。
 - 刪除 OS 暫存的 args/record JSON；不要刪 Kanban 卡或留言。
 - 檢查 `git status --short` 與 `git log -1 --oneline`，確認 Worker 沒有改工作樹；若有變更，先分辨是本次助理還是 Worker 造成。
+- 用 `tdd-rpa/_template/index.html` 產生 `tdd-rpa/<runId>/index.html`，填入步驟說明、截圖、API 證據與最終判定；逐一確認圖片相對路徑存在。沒有截圖或沒有圖說就不得視為完成 sa-tdd-rpa 紀錄。
 - 更新 `references/runs.md` 與 `CHANGELOG.md`（見下節），若有文件變更且使用者要求就 commit/push。
 
 ## 證據模板
@@ -179,6 +211,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 ## YYYY-MM-DD — #<cardNumber>（<purpose>）
 - 授權與環境：<使用者授權範圍>；Host/版本/Pid；HEAD；測試專案/看板
 - 卡片：id=<cardId>、title=<title>、path=to-do→ready→done、assignee=<worker post/id>
+- 輸出目錄：tdd-rpa/<runId>/；index.html、evidence.json、screenshots/<timestamp>_<stage>.png 清單
 - 基線：CUA 與 API 的 counts（前）
 - 評估：決策、理由、thread/trigger、時間；額外 follow-up 說明
 - 工單：ticketId、assignment startedAt、inputs/delivery/readAt、policy version、charter
@@ -205,7 +238,8 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 2. 若發現步驟錯誤、缺少檢查、環境特性或更好的等待/恢復方式，直接更新本 `SKILL.md`；不要只寫在對話裡。
 3. 在 `CHANGELOG.md` 加一筆：版本、日期、來源卡號、改了什麼、為什麼、如何驗證。版本規則由 `CHANGELOG.md` 說明。
 4. 安全邊界只能收緊或由使用者明確放寬；不要在文件裡記錄密碼、token、`.key` 或完整憑據路徑內容。
-5. 若 SOP 改動影響指令，更新後重讀一次 SKILL.md，確認連結檔名與版本一致；有 repo 變更且使用者要求時 commit/push。
+5. 確認本次 `tdd-rpa/<runId>/index.html` 的截圖與連結都能開啟；若缺少任何必經階段的 UI 截圖，在 HTML 與 `references/runs.md` 明確列出原因，不補造圖片。
+6. 若 SOP 改動影響指令，更新後重讀一次 SKILL.md，確認連結檔名與版本一致；有 repo 變更且使用者要求時 commit/push。
 
 ## 已知環境特性（從 #64 初版）
 
@@ -221,5 +255,7 @@ node $S rest GET /task/<CARD_ID> --raw   # 驗證 assigneeId，不要只依賴 a
 
 - `references/runs.md`：每次執行的證據與後續執行模板。
 - `CHANGELOG.md`：SOP 版本與改進紀錄。
+- 根目錄 `tdd-rpa/README.md`：每次執行的輸出目錄與命名規範。
+- 根目錄 `tdd-rpa/_template/index.html`：圖文 HTML 報告模板；每跑複製到 `tdd-rpa/<runId>/index.html`。
 - 環境的 `kaneo-mcp` skill：Kaneo REST/MCP 指令與 API 文件。
 - 環境的 `computer-use` skill：CUA 能力、觀察與操作規則。

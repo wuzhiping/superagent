@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[[run-id]] · SuperAgent sa-tdd-rpa 測試報告</title>
+<style>
+:root {
+  --bg: #0b1324;
+  --panel: #111d35;
+  --panel-2: #162540;
+  --line: #263956;
+  --text: #e5edf8;
+  --muted: #96a8c1;
+  --accent: #5cc8ff;
+  --ok: #35d07f;
+  --warn: #f6b94a;
+  --bad: #ff6b7a;
+  --code: #0a1220;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--text);
+  background:
+    radial-gradient(1100px 520px at 12% -10%, rgba(92, 200, 255, .16), transparent 60%),
+    radial-gradient(900px 480px at 100% 0%, rgba(53, 208, 127, .08), transparent 55%),
+    var(--bg);
+  font-family: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  line-height: 1.68;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 42px 22px 80px; }
+a { color: var(--accent); }
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+code { background: var(--code); padding: .12em .38em; border-radius: .3em; color: #bfe9ff; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow: auto; font-size: 13px; }
+.hero { padding: 10px 0 28px; }
+.eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .08em; font-size: 13px; text-transform: uppercase; }
+h1 { font-size: clamp(30px, 4.5vw, 46px); line-height: 1.15; margin: .25em 0 .3em; }
+.lead { color: var(--muted); max-width: 860px; font-size: 18px; margin: 0; }
+.badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.badge { border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; font-weight: 700; font-size: 13px; background: var(--panel); }
+.badge.pass { color: #b8ffe0; border-color: rgba(53, 208, 127, .55); background: rgba(53, 208, 127, .12); }
+.badge.warn { color: #ffe3ac; border-color: rgba(246, 185, 74, .55); background: rgba(246, 185, 74, .12); }
+.badge.bad { color: #ffd0d6; border-color: rgba(255, 107, 122, .55); background: rgba(255, 107, 122, .12); }
+.panel { background: linear-gradient(180deg, rgba(22, 37, 64, .86), rgba(17, 29, 53, .9)); border: 1px solid var(--line); border-radius: 18px; padding: 24px; margin: 20px 0; box-shadow: 0 16px 36px rgba(0, 0, 0, .16); }
+.panel h2 { margin: 0 0 16px; font-size: 21px; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.meta-grid > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(11, 19, 36, .45); }
+.meta-grid span { display: block; color: var(--muted); font-size: 12px; letter-spacing: .03em; }
+.meta-grid strong { display: block; margin-top: 4px; font-size: 15px; overflow-wrap: anywhere; }
+.verdict { margin: 16px 0 0; padding: 14px 16px; border-left: 4px solid var(--ok); background: rgba(53, 208, 127, .08); border-radius: 0 12px 12px 0; }
+.steps { display: grid; gap: 18px; }
+.step { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: rgba(11, 19, 36, .42); }
+.step-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.step-no { flex: 0 0 auto; display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(92, 200, 255, .14); color: var(--accent); border: 1px solid rgba(92, 200, 255, .35); font-weight: 800; }
+.step-head h3 { margin: 0; font-size: 19px; }
+.step-head .time { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.step-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); gap: 18px; align-items: start; }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); background: #060b15; }
+.shot figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.explain h4 { margin: 0 0 3px; color: var(--accent); font-size: 13px; letter-spacing: .04em; }
+.explain p { margin: 0 0 12px; }
+.explain p:last-child { margin-bottom: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+details { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(11, 19, 36, .35); }
+summary { cursor: pointer; font-weight: 700; }
+ul { padding-left: 1.25em; }
+li + li { margin-top: .35em; }
+footer { margin-top: 28px; color: var(--muted); font-size: 13px; text-align: center; }
+@media (max-width: 820px) {
+  .step-grid { grid-template-columns: 1fr; }
+  main { padding: 28px 14px 60px; }
+  .panel { padding: 18px; }
+}
+@media print {
+  body { background: #fff; color: #111; }
+  .panel, .step, .meta-grid > div { background: #fff; box-shadow: none; }
+  a { color: #111; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="eyebrow">sa-tdd-rpa · v0.2.0 · 圖文測試紀錄</div>
+    <h1>SuperAgent 全流程測試報告</h1>
+    <p class="lead">[[一句話摘要：從 #__ 測試卡發起，經 Trigger／評估、工單、Worker，到 Kanban 回寫與最終狀態。]]</p>
+    <div class="badges">
+      <span class="badge pass">[[結果：通過／部分驗證／阻塞]]</span>
+      <span class="badge">[[是否已寫入 Kanban done]]</span>
+      <span class="badge warn">[[仍保留的人工邊界]]</span>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h2>測試摘要</h2>
+    <div class="meta-grid">
+      <div><span>Run</span><strong>[[YYYYMMDDTHHMMSSZ_cardNumber]]</strong></div>
+      <div><span>Kanban 卡</span><strong>[[#cardNumber · cardId]]</strong></div>
+      <div><span>Ticket</span><strong>[[ticketId]]</strong></div>
+      <div><span>環境</span><strong>[[Host / DSH 版本 / Pid / HEAD]]</strong></div>
+      <div><span>Worker／崗位</span><strong>[[post／worker id]]</strong></div>
+      <div><span>執行時間（UTC）</span><strong>[[start → end]]</strong></div>
+      <div><span>SOP 版本</span><strong>[[sa-tdd-rpa v0.2.0]]</strong></div>
+      <div><span>報告產生時間</span><strong>[[YYYY-MM-DDTHH:MM:SSZ]]</strong></div>
+    </div>
+    <p class="verdict"><strong>最終判定：</strong>[[寫明通過條件、實際結果；若只是部分驗證，寫明缺什麼，不要寫成功。]]</p>
+  </section>
+
+  <section class="panel">
+    <h2>測試過程（每一步：截圖＋說明）</h2>
+    <div class="steps">
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">00</span><div><h3>基線總覽</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_00-baseline-overview.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_00-baseline-overview.png" alt="SuperAgent 基線總覽" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_00-baseline-overview.png</code><br>[[畫面內容與時間。]]</figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[在 Chrome 開啟 SuperAgent「自主進化 → 總覽」，並確認 Host／來源狀態。]]</p>
+            <h4>觀察到什麼</h4><p>[[記下主 Session、待處理工單、到達／已評估／接單或續做、執行中／排隊。]]</p>
+            <h4>為何通過</h4><p>[[與 API overview 對照一致，且 problems 為 0；記錄此基線作為後續 delta 基準。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">01</span><div><h3>建立測試卡</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_01-card-created.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_01-card-created.png" alt="Kanban 測試卡建立畫面" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_01-card-created.png</code><br>[[若 UI 登入頁擋住，改用 01-kanban-login.png，並在此說明改用 Kaneo REST。]]</figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[說明用 CUA UI 或 Kaneo REST 建立卡、指派哪個 Worker、卡號與 id。]]</p>
+            <h4>觀察到什麼</h4><p>[[狀態 to-do／ready、assigneeId、標題與安全限制。]]</p>
+            <h4>為何通過</h4><p>[[卡已建立並指派到名單中的 Worker，且尚未移到 ready；REST 副作用與 UI 限制已如實記錄。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">02</span><div><h3>移到 ready 與評估接單</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_02-evaluation-accepted.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_02-evaluation-accepted.png" alt="SuperAgent 評估頁接單決策" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_02-evaluation-accepted.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[把卡移到 ready，輪詢 Host overview，等待 Trigger 與評估。]]</p>
+            <h4>觀察到什麼</h4><p>[[記下 received／judged／accepted 變化，以及 CUA 評估頁的「接單」、理由與時間。]]</p>
+            <h4>為何通過</h4><p>[[新卡被接受且建立工單；若有 ready → in-progress 造成的 follow-up，明確說明它不一定是新評估。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">03</span><div><h3>執行中工單與 Worker</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_03-execution-running.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_03-execution-running.png" alt="SuperAgent 執行中清單" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_03-execution-running.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[切到「執行」頁確認工單已進入執行器。]]</p>
+            <h4>觀察到什麼</h4><p>[[執行中／排隊、新卡狀態、ticket id 與 assignment startedAt。]]</p>
+            <h4>為何通過</h4><p>[[工單存在且指派已啟動；政策、崗位與授權符合測試前提。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">04</span><div><h3>工單詳情（執行中）</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_04-ticket-running.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_04-ticket-running.png" alt="執行中工單詳情" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_04-ticket-running.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[開啟新卡工單詳情。]]</p>
+            <h4>觀察到什麼</h4><p>[[狀態、授權明確、來源／崗位、憲章版本、決策、範圍、點名方式、策略版本與訂閱線程。]]</p>
+            <h4>為何通過</h4><p>[[工單由預期的 Kanban 請求建立，授權與崗位正確，沒有繞過政策。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">05</span><div><h3>已送達的輸入</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_05-delivered-input.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_05-delivered-input.png" alt="工單詳情的已送達輸入" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_05-delivered-input.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[展開「已送達的輸入」並對照 tickets/<id> 的 inputs。]]</p>
+            <h4>觀察到什麼</h4><p>[[Kanban 更新 ready → in-progress、delivered／read 時間與「已送達」標記。]]</p>
+            <h4>為何通過</h4><p>[[送達狀態與 API 一致；若沒有此輸入，要如實寫明。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">06</span><div><h3>已結束清單</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_06-ended-list.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_06-ended-list.png" alt="SuperAgent 已結束清單" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_06-ended-list.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[輪詢工單直到 ended，回執行頁切「已結束」。]]</p>
+            <h4>觀察到什麼</h4><p>[[新卡在清單的狀態（已完成／人工停止／其他）與時間。]]</p>
+            <h4>為何通過</h4><p>[[清單狀態與 tickets/<id> 的 ended outcome 一致。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">07</span><div><h3>完成詳情與 Kanban 回寫</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_07-ticket-completed.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_07-ticket-completed.png" alt="已完成工單詳情" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_07-ticket-completed.png</code><br>[[若可取得 Kanban UI 卡在 done 的畫面，放在 08-kanban-done.png 並嵌於此步。]]</figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[打開完成詳情，讀 tickets/<id> 與 Kanban task／comments，等待回寫。]]</p>
+            <h4>觀察到什麼</h4><p>[[Worker report（state／summary）、undelivered、Kanban done、留言內容與 marker、時間。]]</p>
+            <h4>為何通過</h4><p>[[工單 completed、summary 等於約定字串、undelivered 0，且 Kanban 狀態與留言已確認。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">08</span><div><h3>Kanban 完成畫面（UI 可用時）</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_08-kanban-done.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_08-kanban-done.png" alt="Kanban 卡在 done" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_08-kanban-done.png</code><br>[[若 UI 被登入頁擋住，保留 01-kanban-login.png 並在此說明，REST 證據放 evidence.json。]]</figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[在 Kanban 查看卡的 done 狀態與留言（UI 可用時）。]]</p>
+            <h4>觀察到什麼</h4><p>[[狀態 done、留言內容與作者、時間。]]</p>
+            <h4>為何通過</h4><p>[[Kanban UI 與 REST 一致；若 UI 不可用，明確寫明只有 REST 證據，不能說 UI 已確認。]]</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="step">
+        <header class="step-head"><span class="step-no">09</span><div><h3>完成後總覽</h3><p class="time">[[YYYY-MM-DDTHH:MM:SSZ]]</p></div></header>
+        <div class="step-grid">
+          <figure class="shot">
+            <a href="screenshots/[[YYYYMMDDTHHMMSSZ]]_09-final-overview.png"><img src="screenshots/[[YYYYMMDDTHHMMSSZ]]_09-final-overview.png" alt="完成後的 SuperAgent 總覽" loading="lazy"></a>
+            <figcaption><strong>截圖</strong> <code>screenshots/[[YYYYMMDDTHHMMSSZ]]_09-final-overview.png</code></figcaption>
+          </figure>
+          <div class="explain">
+            <h4>做了什麼</h4><p>[[回到總覽並對照 API overview。]]</p>
+            <h4>觀察到什麼</h4><p>[[最終 counts、主 Session 狀態、待處理工單、執行器與 problems。]]</p>
+            <h4>為何通過</h4><p>[[流程已收斂、沒有遺留工單或錯誤；留下此畫面作為最終狀態證據。]]</p>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>API 證據表</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>檢查</th><th>預期</th><th>實際</th><th>證據</th></tr></thead>
+        <tbody>
+          <tr><td>Host overview（前→後）</td><td>problems 0；執行器最終空閒</td><td>[[before → after]]</td><td><code>evidence.json</code></td></tr>
+          <tr><td>評估決策</td><td>接單，理由與時間相符</td><td>[[decision / reason / at]]</td><td><code>evidence.json</code></td></tr>
+          <tr><td>工單結束</td><td>ended/completed、report ready、summary 相符、undelivered 0</td><td>[[...]]</td><td><code>evidence.json</code> / screenshot 07</td></tr>
+          <tr><td>Kanban</td><td>status done、留言含約定字串與 marker</td><td>[[...]]</td><td><code>evidence.json</code> / screenshot 08</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>API 摘要（evidence.json，已排除憑據）</summary>
+      <pre><code>[[選擇性貼上必要 JSON 摘要；不要放 token、密碼、cookie 或完整憑據路徑]]</code></pre>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h2>邊界與未驗證事項</h2>
+    <ul>
+      <li>[[Kaneo UI 可用性／是否改用 REST；若 UI 不可用，說明截圖證據的限制。]]</li>
+      <li>[[Worker 憑據隔離仍是人工邊界；本次有無進行工具日誌審計。]]</li>
+      <li>[[未實際執行的測試或跨環境驗收、尚未確認的事項。]]</li>
+      <li>[[本次工作樹是否有變更、Chrome 是否保留、暫存檔是否清理。]]</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>檔案清單</h2>
+    <ul>
+      <li><a href="index.html">index.html</a>：本圖文報告。</li>
+      <li><a href="evidence.json">evidence.json</a>：Host／Kaneo API 證據摘要。</li>
+      <li><code>screenshots/[[YYYYMMDDTHHMMSSZ]]_00-baseline-overview.png</code> 等逐步 CUA Chrome 截圖；完整清單見上列各步。</li>
+    </ul>
+  </section>
+
+  <footer>
+    sa-tdd-rpa · v0.2.0 · [[commit]] · 報告產生於 [[YYYY-MM-DDTHH:MM:SSZ]] · 圖片為 CUA Chrome UI 截圖，請以相對路徑開啟原圖
+  </footer>
+</main>
+</body>
+</html>

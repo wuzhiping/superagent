@@ -8,6 +8,17 @@
 
 每次變更要寫出來源卡號、日期、驗證方式；若改動 SKILL.md，版本號必須同步。
 
+## 0.2.0 — 2026-12-30 — 來源：使用者要求補充每次測試的圖文證據
+
+- 每次 `sa-tdd-rpa` 測試強制在 repo 根目錄 `tdd-rpa/<YYYYMMDDTHHMMSSZ>_<cardNumber>/` 留下：
+  - `index.html`：圖文解讀測試過程與結果，含每一步說明、截圖、API 證據表、判定與邊界。
+  - `screenshots/`：各階段 CUA Chrome UI 截圖，以實際擷取時間 UTC 時間戳為檔名前綴（`YYYYMMDDTHHMMSSZ_<stage>.png`）。
+  - `evidence.json`：Host／Kaneo REST 的關鍵證據摘要，排除 token、密碼等敏感資料。
+- SKILL 新增「每次測試的輸出（強制）」與必經截圖階段（00 baseline 到 09 final overview）；Preflight、SOP 各步、證據模板與收尾都加入截圖／HTML 產出與連結檢查。
+- 新增 `tdd-rpa/README.md` 與 `tdd-rpa/_template/index.html`（自包含 CSS、響應式版面、逐步截圖區與 API 證據表）。
+- 歷史紀錄更正：#64 在 v0.1.0 執行，沒有逐步截圖與 HTML 檔；已在 `references/runs.md` 如實標註，不補造。
+- 驗證：建立 `tdd-rpa` 規範與模板、重新載入 skill 文字、檢查所有新增檔案與連結格式；後續第一次正式 run 必須以本版本產出完整證據。
+
 ## 0.1.0 — 2026-12-30 — 來源 #64
 
 - 從 2026-12-30 的 #64 完整 E2E 建立初版 SOP：

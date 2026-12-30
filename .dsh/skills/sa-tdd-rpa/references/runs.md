@@ -1,6 +1,6 @@
 # sa-tdd-rpa 執行紀錄
 
-每次執行後在檔尾追加一筆。時間以小寫 `Z` 的 UTC 為主；需要本地時間時另外標明時區。不要記錄憑據、密碼或 token。
+每次執行後在檔尾追加一筆。時間以小寫 `Z` 的 UTC 為主；需要本地時間時另外標明時區。不要記錄憑據、密碼或 token。v0.2.0 起，每次完整紀錄以 `tdd-rpa/<runId>/index.html` 與逐步截圖為主，本檔保留文字索引與摘要。
 
 ## 2026-12-30 — #64（初版基準：完整 E2E）
 
@@ -16,6 +16,7 @@
 - **最終 CUA 總覽**：主 Session 空閒、待處理工單 0、到達 6／已評估 5／接單或續做 3、執行中 0/1、排隊 0、在飛職責 0、異常 0、1 個項目憲章過期；Host problems 0。
 - **副作用／邊界**：工作樹沒有被 Worker 改動（執行前後只有既有未追蹤的 `VIEW.html`）；只測一張卡；Worker 權限與真實自動重投未改。本次未做 Worker 全量工具日誌審計；Worker 憑據隔離仍是人工邊界。
 - **SOP 變更**：初版 `sa-tdd-rpa` v0.1.0 由本跑整理；證據亦記錄在 `TEST-REPORT.md` 與 `ROADMAP.md`。
+- **輸出產物**：本跑早於 v0.2.0 的圖文證據規則，沒有逐步 CUA 截圖與 `tdd-rpa/<runId>/index.html`；不得補造當時不存在的截圖。v0.2.0 起每次執行必須補齊。
 
 ## 後續執行模板
 
@@ -23,6 +24,7 @@
 ## YYYY-MM-DD — #<cardNumber>（<purpose>）
 - **授權與環境**：
 - **卡片**：id、title、status path、assignee
+- **輸出目錄**：tdd-rpa/<runId>/（index.html、evidence.json、screenshots 清單）
 - **基線**：CUA 與 API counts；HEAD
 - **Trigger／評估**：決策、理由、時間、follow-up
 - **工單**：ticket id、assignment startedAt、inputs、policy、charter

@@ -128,7 +128,7 @@
 - 06:13:10Z 评估接受并建立工单 `818c0f1ce55c0d7d2dcd89115a69683b`，06:13:16Z 指派启动；06:14:02Z Kanban 卡 `ready → in-progress`，06:14:04Z 送達、06:14:06Z 读取。06:15:26Z Worker report `ready`、summary `SuperAgent CUA E2E OK`，工单 `ended/completed`、未投递 0；Kanban 卡随后 `done`，两笔留言（06:13:10Z、06:15:35Z）均含该行与 `dsh-superagent` 标记。
 - CUA 全程确认：基线总览到达 4/已评估 4/接单或续做 2、执行中 0/1；评估页 #64 显示「接单／名單裡的人明確請求」；执行页先显示执行中 1/1、排队 0；工单详情为明确授权、Kanban 前端岗位（ux-fdep）、岗位 ux-fdep、宪章 v14、点名方式「直接请求」、策略版本 `5cc8f4b1`、订阅线程 1，最终显示「已完成」「工单已结束」与已送达输入 1（`ready → in-progress`）；结束页显示「已完成」。最终总览到达 6/已评估 5/接单或续做 3、执行中 0/1、排队 0、在飞职责 0、异常 0（1 个宪章过期），Host Pid 121048、problems 0。
 - 本次只建立并执行这一张 #64 测试卡，工作树无新增变更；Worker 权限与真实重投设置未变。该 E2E 验证的是流程闭环，不构成 Worker 凭据隔离或生产放行；未进行 Worker 全量工具日志审计。
-- 本次流程已整理为可复用 skill `sa-tdd-rpa` v0.1.0（`.dsh/skills/sa-tdd-rpa/SKILL.md`），含 Preflight、测试卡模板、等待与停止条件、证据模板及运行记录／版本改进规则。
+- 本次流程已整理为可复用 skill `sa-tdd-rpa`（`.dsh/skills/sa-tdd-rpa/SKILL.md`）；v0.2.0 起每次测试强制在 `tdd-rpa/<UTC 时间戳>_<卡号>/` 留下逐步 CUA Chrome 截图（时间戳文件名）、`evidence.json` 与 `index.html` 图文报告，规范与 HTML 模板见 `tdd-rpa/README.md` 与 `tdd-rpa/_template/index.html`。#64 早于该规则，已在 skill 的 `references/runs.md` 如实标注，不补造截图。
 
 ### 隔离验收交接
 
