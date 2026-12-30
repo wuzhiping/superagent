@@ -8,8 +8,9 @@
 
 ## 1. 執行摘要
 
-- 自動化場景測試覆蓋 **80 / 83 個測試檔、1344 項，1336 通過、1 失敗、7 跳過**；7 項跳過是依需求在 Windows 停用的 Feishu event consumer 測試。
-- 另有三個獨立套件：`tests/runtime.spec.ts`（93 項：93 通過／0 失敗，使用延長的 test/hook timeout，並加入單元測試憑據隔離）、`tests/environment.spec.ts`（13 項：10 通過／0 失敗／3 跳過）、`tests/service-script.spec.ts`（本機無可比 POSIX 環境，未執行）。
+- 自動化場景測試覆蓋 **80 / 83 個測試檔、1344 項，1336 通過、0 失敗、8 跳過**；8 項跳過是 7 項 Feishu event consumer（依需求在 Windows 停用）與 1 項 POSIX 檔案權限位。
+- 另有三個獨立套件：`tests/runtime.spec.ts`（93 項：93 通過／0 失敗，使用延長的 test/hook timeout，並加入單元測試憑據隔離）、`tests/environment.spec.ts`（13 項：10 通過／0 失敗／3 跳過）、`tests/service-script.spec.ts`（15 項：全部在 Windows 跳過，需 POSIX `python3`／`tmux` 環境）。
+- 83 個測試檔的分組結果合計：**1465 項，1439 通過、0 失敗、26 跳過**（含 7 Feishu、1 store 權限位、3 environment shim 執行、15 service-script）；此為分組執行彙總，非單次全量執行。
 - 本輪自動修正了兩項依賴缺口：在 `dev/package.json` 加入 `@deepseek-ai/cordis-plugin-include@1.0.10-alpha.1` 與 `@deepseek-ai/dsh-http-proxy@0.2.1-alpha.2`，更新 `pnpm-lock.yaml` 並安裝；另修正 `tests/bundle-patch.spec.ts` 對 S3 來源與主 Session web/todo 工具的過時期待。
 - `tests/bundle-patch.spec.ts` 修正後 **2/2 通過**；`tests/environment.spec.ts` 修正 git origin 路徑引號與 PATH `delimiter` 期待後為 **10 通過／0 失敗／3 跳過**，3 項跳過是需要實際 POSIX shell 執行無副檔名 `#!/bin/sh` shim 的案例。`runtime.spec.ts` 修正平台／過時期待並隔離憑據後由 82/11 改善為 **93/93**；另跑 9 個相關測試檔共 **130/130 通過**。
 - 依需求在 Windows 停用 `tests/sources.spec.ts` 的 `feishu event consumer` 測試（`describe.skipIf(process.platform === 'win32')`）；該檔最新為 **64 通過／7 跳過**。Feishu 來源與其他測試保留，`cordis.patch.yml` 原本已將 `dsh-superagent-feishu` 設為 `disabled: true`。
@@ -29,7 +30,7 @@
 | D7 來源與身分對應 | `docs/006-deployment.md` Sources、`docs/001` Source/Channel | Kaneo 首次 baseline／label／claim／觀察更新；Gitea 憲章；ntfy；S3；storage-record 金鑰遮蔽與快取；Kanban／Gitea／郵件映射 | `kaneo.spec.ts`、`gitea.spec.ts`、`ntfy.spec.ts`、`s3.spec.ts`、`bdd-storage.spec.ts`、`kaneo-users.spec.ts`、`projects.spec.ts`、`topics.spec.ts`、`narrative.spec.ts` | 通過（第 4 組）；Feishu consumer 7 項依需求在 Windows 跳過（見第 5 節） |
 | D8 憲章、職責與崗位閘門 | `docs/010` 相關治理；`docs/007` Tests | PM 不執行 worker 職責；職責解析與 `duty:` 標籤；資料夾職責讀寫；無憲章不可開工；Publisher／Charter 版本 | `pm-execution.spec.ts`、`duties.spec.ts`、`duties-folder.spec.ts`、`charter-gate.spec.ts`、`charter-gitea.spec.ts`、`charter-publish.spec.ts`、`charter-template.spec.ts`、`resources-charter.spec.ts` | 通過（第 1、4 組） |
 | D9 維護與清理 | `docs/010-maintenance.md` 清理頁列出什么、安全边界 | 只列已結束且仍有殘留職責；共享目錄、未結束職責與路徑越界拒絕；Session 刪除與投影快取；兩個可選項預設關閉 | `maintenance.spec.ts`、`panel-maintenance.spec.tsx`；CUA 清理頁實測 | 通過；CUA 顯示 2 個已結束職責，未執行清理 |
-| D10 部署、管理 API 與設定 | `docs/006-deployment.md` Settings、Management API、Setup checks | 同源／loopback 檢查；狀態碼與 body limit；settings 並發 revision；restart／policy sync；setup／account 檢查；agent 環境 | `http.spec.ts`、`deployment.spec.ts`、`settings.spec.ts`、`index.spec.ts`、`tools.spec.ts`、`bundle-patch.spec.ts`、`environment.spec.ts` | 第 5 組 84/85；`environment` 10 通過／3 項 POSIX shim 跳過；`service-script` 未執行 |
+| D10 部署、管理 API 與設定 | `docs/006-deployment.md` Settings、Management API、Setup checks | 同源／loopback 檢查；狀態碼與 body limit；settings 並發 revision；restart／policy sync；setup／account 檢查；agent 環境 | `http.spec.ts`、`deployment.spec.ts`、`settings.spec.ts`、`index.spec.ts`、`tools.spec.ts`、`bundle-patch.spec.ts`、`environment.spec.ts` | 第 5 組 84/85（另 1 項 store 權限位在 Windows 跳過）；`environment` 10 通過／3 項 POSIX shim 跳過；`service-script` 15 項 Windows 跳過 |
 | D11 文件、型別與資源契約 | `docs/007-architecture.md` Tests | 類別 JSDoc；模組與測試表；文件連結與衝突標記；工具 schema 與模型可讀表面；schema 11 migration、store／KV 鍵 | `class-docs.spec.ts`、`docs.spec.ts`、`model-surface.spec.ts`、`tools.spec.ts`、`migration.spec.ts`、`store.spec.ts`（除權限位外） | 第 5 組除 `store.spec` 1 項之外通過 |
 | D12 真實執行與 UI | `docs/005-panel.md`、`docs/006-deployment.md` | 實際 3080 Host、真實評估／接單／工單／Worker 回寫；Chrome UI 讀取 | 測試卡 #62 的真實 E2E；#61 PM 保護；#63 候選熱重載後部分流程；CUA 目前 Chrome 頁面 | #62 通過；#63 僅完成 intake→accept→建單，Worker 因權限邊界停止；UI 正常（#62 顯示「直接請求」） |
 
@@ -43,12 +44,13 @@
 | 執行／恢復（D3–D4） | 11 | 155 | 155 | 0 | 0 | 通過 |
 | 提示詞／面板（D5–D6） | 25 | 260 | 260 | 0 | 0 | Vitest JSON `success=true`；`pnpm` 包裝層因 Node `localStorage` ExperimentalWarning 回報 exit 1，非測試失敗 |
 | 來源／治理／維護（D7–D9） | 22 | 308 | 301 | 0 | 7 | Windows 依需求跳過 `sources.spec.ts` 的 Feishu event consumer；其餘通過 |
-| 部署／文件（D10–D11） | 9 | 85 | 84 | 1 | 0 | `store.spec.ts` 的 POSIX chmod 權限位 |
+| 部署／文件（D10–D11） | 9 | 85 | 84 | 0 | 1 | `store.spec.ts` 的 POSIX chmod 權限位在 Windows 跳過 |
 | 補跑 `panel-trigger`／`cache`／`styles` | 3 | 11 | 11 | 0 | 0 | `panel-trigger` 8 項、`cache`+`styles` 3 項 |
-| **五組＋補跑小計** | **80** | **1344** | **1336** | **1** | **7** | 80/83 測試檔 |
+| **五組＋補跑小計** | **80** | **1344** | **1336** | **0** | **8** | 80/83 測試檔 |
 | `runtime.spec.ts`（長 timeout＋憑據隔離） | 1 | 93 | 93 | 0 | 0 | 修正平台／過時期待，並以 setup 阻止單元測試讀取操作者憑據或連 storage；全數通過 |
 | `environment.spec.ts`（平台限制） | 1 | 13 | 10 | 0 | 3 | Windows 無法直接 spawn 無副檔名 `#!/bin/sh` shim；3 項明確 skip，其餘通過 |
-| `service-script.spec.ts` | 1 | — | — | — | — | 未執行；本機無 POSIX Python `fcntl`／`tmux` 可比環境，且不使用 WSL |
+| `service-script.spec.ts` | 1 | 15 | 0 | 0 | 15 | Windows 無 POSIX `python3`／`tmux`／shell；全檔以 `describe.skipIf` 跳過，需非 WSL Linux runner |
+| **全部 83 檔合計（分組執行彙總）** | **83** | **1465** | **1439** | **0** | **26** | 非單次全量執行；26 項 skip 均保留 POSIX 或需求邊界 |
 
 ## 4. 完整業務流程腳本與 CUA / Chrome UI 確認
 
@@ -82,15 +84,16 @@ CUA 在目前開啟的 Chrome（`127.0.0.1:3080`）執行以下唯讀業務流�
 5. **Feishu 測試依需求停用（Windows）**：`tests/sources.spec.ts` 的 `feishu event consumer` 改用 `describe.skipIf(process.platform === 'win32')`，該檔最新為 **64 通過／7 跳過**。Feishu 來源與其他測試保留，`cordis.patch.yml` 原本已將 `dsh-superagent-feishu` 設為 `disabled: true`。
 6. **Kanban 文案修正**：`src/client/ticket.tsx` 與 `src/client/locales.ts` 依來源區分 `addressed: 'direct'` 文案，`tests/panel-execution.spec.tsx` 補中英文 UI 測試；19 項通過、型別檢查通過，候選已熱重載並由 CUA 確認（見第 4 節）。
 7. **environment 平台期待**：`tests/environment.spec.ts` 依 Git 對 Windows origin 路徑的引號規則解碼後比對，PATH 移除測試改用 `node:path` 的 `delimiter`；3 項直接執行無副檔名 `#!/bin/sh` shim 的測試以 `it.skipIf(process.platform === 'win32')` 明確跳過。該檔最新 **10 通過／0 失敗／3 跳過**，`pnpm typecheck` 通過；3 項仍待非 WSL POSIX runner 驗收。
+8. **剩餘 POSIX-only 測試明確跳過**：`tests/store.spec.ts` 僅將 `statSync` 權限位案例以 `it.skipIf(process.platform === 'win32')` 跳過（該檔 16 通過／1 跳過）；`tests/service-script.spec.ts` 全檔以 `describe.skipIf(process.platform === 'win32')` 跳過（15 項），因需 POSIX `python3`、`tmux`、shell 與訊號。此整理不把平台跳過計為通過，仍需非 WSL Linux runner 驗收。
 
-### 仍失敗／未執行／依需求停用
+### 仍跳過（平台或需求）
 
 | 項目 | 數量 | 原因與影響 | 建議 |
 | --- | ---: | --- | --- |
 | `tests/sources.spec.ts` Feishu event consumer | 7 跳過 | 依需求在 Windows 停用（`describe.skipIf`）；假 CLI 為 POSIX shell，Feishu 在 `cordis.patch.yml` 已 `disabled: true` | 本輪不阻擋場景驗收；若重新啟用 Feishu，於非 Windows POSIX runner 執行 |
-| `tests/store.spec.ts` 權限模式 | 1 | Windows 不套用 `0o700`／`0o600`，實測回傳 `0o666`；此測試驗證 POSIX 檔案權限，非 Windows ACL | 在 POSIX runner 驗收；Windows 另立 ACL 專用驗收 |
+| `tests/store.spec.ts` 權限模式 | 1 跳過 | Windows 不套用 `0o700`／`0o600`，實測回傳 `0o666`；此測試驗證 POSIX 檔案權限，非 Windows ACL；已明確 skip | 在 POSIX runner 驗收；Windows 另立 ACL 專用驗收 |
 | `tests/environment.spec.ts` POSIX shim 執行 | 3 跳過 | Windows 無法直接 spawn 無副檔名的 `#!/bin/sh` shim；其餘 10 項已通過 | 以非 WSL Linux runner 執行這 3 項，涵蓋 wrapper PATH 保留、`lark-cli` 與 blocked command 行為 |
-| `tests/service-script.spec.ts` | 未執行 | 服務腳本依賴 Python `fcntl`、tmux 與 POSIX 訊號；本機無可比環境且不使用 WSL | 由維護者提供非 WSL Linux runner |
+| `tests/service-script.spec.ts` | 15 跳過 | 服務腳本依賴 Python `fcntl`、tmux、POSIX shell 與訊號；Windows 無可比環境，全檔已明確 skip | 由維護者提供非 WSL Linux runner 執行全部 15 項 |
 
 ## 6. 設計邊界與未驗證事項
 
@@ -102,6 +105,6 @@ CUA 在目前開啟的 Chrome（`127.0.0.1:3080`）執行以下唯讀業務流�
 
 ## 7. 建議下一步
 
-1. 由維護者提供非 WSL Linux runner，以目前已補齊的開發依賴執行完整基線與候選對照；優先處理 `store.spec`、`environment.spec` 的 3 項 POSIX shim 執行及 `service-script.spec` 的驗收；若重新啟用 Feishu，再執行其 consumer 測試。
+1. 由維護者提供非 WSL Linux runner，以目前已補齊的開發依賴執行完整基線與候選對照；優先處理 `store.spec` 的 1 項 POSIX 權限位、`environment.spec` 的 3 項 POSIX shim 執行、`service-script.spec` 的 15 項，以及若重新啟用 Feishu 的 7 項 consumer 測試。
 2. 由憑據所有者決定輪換流程與 Worker 專用 OS／容器帳號；在此之前不擴大 worker 實測，也不啟用真實自動重投。
 3. 在權限邊界處理後，再於測試環境重跑候選建置的完整 E2E；目前確認的是 #62 的換裝前建置 E2E、#63 的候選 intake/accept/建單，以及候選熱重載後健康狀態。
